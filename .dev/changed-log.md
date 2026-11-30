@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-018 动作前置检查 + 批量动作 + 同源 iframe（v0.15.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增能力 | `desktop.ui.batch`(L2) / `browser.cdp.batch`(L2) / `browser.cdp.frames`(L0)；desktop 13、browser 18 |
+| 新增错误码 | `OCCLUDED`（点击点被覆盖，明确失败而非谎报成功） |
+| 参考来源 | agent-browser（遮挡即失败）、FlaUI-MCP `windows_batch`、BrowserSkill `bsk_plan`、playwright-mcp（frame） |
+| 关键设计 | 五项动作前置检查；批量首败即停/非事务/整批共享一次门控；同源 iframe 内联 + 跨域计数披露 |
+| 修复缺陷 | `ToolFailure` 在错误映射里被降级为 INTERNAL；冒烟选窗口与指示器环境变量两处脆弱 |
+| 验证 | 311 测试 / 27 文件；smoke:cdp 20/20（CD-16~20）、smoke:desktop 18/18（DS-18） |
+
 ## CL-017 跨请求 watch + 事件订阅负结果（v0.14.0）
 
 | 项 | 内容 |
