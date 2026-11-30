@@ -40,6 +40,8 @@ const CONTROL_TABLE: Record<string, TableEntry> = {
   },
   'desktop.clipboard.set': 'possible',
   'desktop.ui.act': 'direct',
+  // 批量里只要可能有键鼠步骤就按 direct 处理（保守），纯读步骤也一并门控
+  'desktop.ui.batch': 'direct',
   'desktop.input.send': {
     mode: { move: 'other', scroll: 'direct', click: 'direct', drag: 'direct', press: 'direct', type: 'direct' },
     fallback: 'direct',

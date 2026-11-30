@@ -30,6 +30,8 @@ export interface SnapshotResult {
   nodes: CdpNode[];
   nodeCount: number;
   truncated: boolean;
+  /** 跨域 iframe 数量（同源已内联展开，跨域需 frame 切换，本版本不支持） */
+  blockedFrames: number;
   capturedAt: string;
   refHint: string;
 }
@@ -37,6 +39,8 @@ export interface SnapshotResult {
 export interface ActOptions {
   text?: string;
   expect?: ExpectCondition[];
+  /** 跳过动作前置检查（隐藏/禁用/被遮挡）；默认 false */
+  force?: boolean;
 }
 
 export interface ExpectCondition {
@@ -134,8 +138,9 @@ const SNAPSHOT_SCRIPT = (maxNodes: number, maxDepth: number): string => `
   const refs = [];
   const nodes = [];
   let truncated = false;
+  let blockedFrames = 0;
 
-  const walk = (el, depth) => {
+  const walk = (el, depth, frameLabel) => {
     if (nodes.length >= MAXN) { truncated = true; return; }
     if (depth > MAXD) return;
     if (isHidden(el)) return;
@@ -160,17 +165,29 @@ const SNAPSHOT_SCRIPT = (maxNodes: number, maxDepth: number): string => `
           width: Math.round(rect.width), height: Math.round(rect.height)
         },
         tag: el.tagName.toLowerCase(),
-        id: el.id || ''
+        id: el.id || '',
+        frame: frameLabel || ''
       });
       nextDepth = depth + 1;
     }
-    for (const child of el.children) walk(child, nextDepth);
+    for (const child of el.children) walk(child, nextDepth, frameLabel);
+
+    // 同源 iframe 内联展开；跨域拿不到 contentDocument，只能计数并在结果里披露
+    if (el.tagName === 'IFRAME') {
+      let doc = null;
+      try { doc = el.contentDocument; } catch (e) { doc = null; }
+      if (doc && doc.body) {
+        walk(doc.body, nextDepth, el.getAttribute('src') || 'about:blank');
+      } else {
+        blockedFrames = blockedFrames + 1;
+      }
+    }
   };
 
-  walk(root, 0);
+  walk(root, 0, '');
   window.__wmcRefs = refs;
   window.__wmcGen = (window.__wmcGen || 0) + 1;
-  return { nodes, truncated, url: location.href, title: document.title };
+  return { nodes, truncated, blockedFrames, url: location.href, title: document.title };
 })()
 `;
 
@@ -190,7 +207,7 @@ const RESOLVE_SCRIPT = (index: number): string => `
 })()
 `;
 
-const ACT_SCRIPT = (index: number, action: string, text: string): string => `
+const ACT_SCRIPT = (index: number, action: string, text: string, force: boolean): string => `
 (() => {
   const refs = window.__wmcRefs;
   if (!refs) return { ok: false, reason: 'no-snapshot' };
@@ -200,6 +217,42 @@ const ACT_SCRIPT = (index: number, action: string, text: string): string => `
   const tag = el.tagName.toLowerCase();
   const fire = (type) => { el.dispatchEvent(new Event(type, { bubbles: true })); };
   const declared = ${JSON.stringify(action)};
+  const force = ${force ? 'true' : 'false'};
+
+  // 动作前置检查（照 agent-browser 的"隐藏/禁用/被遮挡时明确失败，不谎报成功"）
+  const checkActionability = () => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return { ok: false, reason: 'hidden', message: '元素尺寸为 0（隐藏或未布局）' };
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) {
+      return { ok: false, reason: 'hidden', message: '元素不可见（visibility/display/opacity）' };
+    }
+    if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') {
+      return { ok: false, reason: 'disabled', message: '元素处于禁用状态' };
+    }
+    if (typeof el.checkVisibility === 'function' && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) === false) {
+      return { ok: false, reason: 'hidden', message: 'checkVisibility 判定不可见' };
+    }
+    if (declared === 'click' || declared === 'setValue' || declared === 'selectOption' || declared === 'submit') {
+      const doc = el.ownerDocument;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const hit = doc.elementFromPoint(cx, cy);
+      const isSelf = hit === el || (hit && el.contains(hit));
+      if (!isSelf) {
+        const label = hit
+          ? (hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + (hit.className ? '.' + String(hit.className).split(' ')[0] : ''))
+          : 'null';
+        return { ok: false, reason: 'occluded', message: '点击点被其它元素覆盖', occluder: label };
+      }
+    }
+    return { ok: true };
+  };
+
+  if (!force) {
+    const check = checkActionability();
+    if (!check.ok) return check;
+  }
 
   try {
     if (declared === 'click') {
@@ -366,11 +419,13 @@ export class PageController {
       bounds: { x: number; y: number; width: number; height: number } | null;
       tag: string;
       id: string;
+      frame?: string;
     }
     const raw =
       (await this.evaluate<{
         nodes: RawNode[];
         truncated: boolean;
+        blockedFrames?: number;
         url: string;
         title: string;
       }>(SNAPSHOT_SCRIPT(maxNodes, maxDepth))) ?? { nodes: [], truncated: false, url: '', title: '' };
@@ -387,6 +442,7 @@ export class PageController {
       nodes: rawNodes.map((node) => ({ ...node, ref: formatBrowserRef(snapshotId, node.ref) })),
       nodeCount: rawNodes.length,
       truncated: raw.truncated === true,
+      blockedFrames: raw.blockedFrames ?? 0,
       capturedAt: new Date().toISOString(),
       refHint: `refs are only valid for snapshot b${snapshotId};导航或 DOM 重建后必须重新快照`,
     };
@@ -442,9 +498,20 @@ export class PageController {
       value?: string;
       text?: string;
       message?: string;
-    }>(ACT_SCRIPT(parsed.index, action, options.text ?? ''));
+      occluder?: string;
+    }>(ACT_SCRIPT(parsed.index, action, options.text ?? '', options.force === true));
 
     if (!result.ok) {
+      if (result.reason === 'occluded') {
+        throw new CdpError(
+          'OCCLUDED',
+          `点击点被 ${String((result as { occluder?: string }).occluder ?? '其它元素')} 覆盖，未执行动作；` +
+            '请先关闭遮挡层/滚动到可见位置，或用 force=true 明确承担点错的风险',
+        );
+      }
+      if (result.reason === 'hidden' || result.reason === 'disabled') {
+        throw new CdpError('INVALID_PARAMS', `元素当前不可操作（${result.reason}）：${String((result as { message?: string }).message ?? '')}`);
+      }
       if (result.reason === 'unsupported-action') {
         throw new CdpError('INVALID_PARAMS', `该元素不支持 ${action}`);
       }
@@ -512,6 +579,32 @@ export class PageController {
 `;
 
     return this.evaluate<{ matched: boolean; waitedMs: number; reason?: string }>(script, timeoutMs + 5_000);
+  }
+
+  /** 列出 frame 树（同源可内联遍历，跨域需要切换执行上下文，本版本只列出） */
+  async frames(): Promise<{ frameId: string; parentId: string; url: string; name: string; sameOrigin: boolean }[]> {
+    const tree = await this.#client.send<{
+      frameTree: { frame: { id: string; parentId?: string; url: string; name?: string; securityOrigin?: string }; childFrames?: unknown[] };
+    }>('Page.getFrameTree', {}, { sessionId: this.#sessionId, timeoutMs: 10_000 });
+
+    const host = await this.evaluate<string>('location.origin');
+    const collected: { frameId: string; parentId: string; url: string; name: string; sameOrigin: boolean }[] = [];
+
+    const walk = (node: { frame: { id: string; parentId?: string; url: string; name?: string; securityOrigin?: string }; childFrames?: unknown[] }): void => {
+      const frame = node.frame;
+      const origin = frame.securityOrigin ?? '';
+      collected.push({
+        frameId: frame.id,
+        parentId: frame.parentId ?? '',
+        url: frame.url,
+        name: frame.name ?? '',
+        sameOrigin: origin === '' ? false : origin === host,
+      });
+      const children = (node.childFrames ?? []) as typeof collected extends never ? never[] : { frame: { id: string } ; childFrames?: unknown[] }[];
+      for (const child of children) walk(child as never);
+    };
+    walk(tree.frameTree);
+    return collected;
   }
 
   async screenshot(): Promise<{ path: string; bytes: number }> {

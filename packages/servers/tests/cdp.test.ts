@@ -317,3 +317,68 @@ describe('attach 到已有调试端口', () => {
     });
   });
 });
+
+describe('动作前置检查（遮挡/可见/禁用）', () => {
+  function makePage(actResult: unknown) {
+    const expressions: string[] = [];
+    const send = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'Target.attachToTarget') return { sessionId: 'S1' };
+      if (method === 'Runtime.evaluate') {
+        const expression = String(params['expression'] ?? '');
+        expressions.push(expression);
+        if (expression.includes('const declared')) return { result: { value: actResult } };
+        if (expression.includes('__wmcRefs')) {
+          return { result: { value: { ok: true, tag: 'button', text: 'OK' } } };
+        }
+        return { result: { value: { nodes: [], truncated: false, url: 'u', title: 't' } } };
+      }
+      return {};
+    });
+    const client = { send, on: vi.fn(), closed: false } as unknown as CdpClient;
+    return { PageController, client, expressions };
+  }
+
+  it('K-23 点击被覆盖 → OCCLUDED，错误消息给出遮挡元素与两种出路', async () => {
+    const { client } = makePage({ ok: false, reason: 'occluded', occluder: 'div#overlay' });
+    const page = await PageController.attach(client, 'T1');
+    await page.snapshot();
+    await expect(page.act(formatBrowserRef(1, 0), 'click')).rejects.toMatchObject({
+      code: 'OCCLUDED',
+      message: expect.stringContaining('div#overlay'),
+    });
+  });
+
+  it('K-24 force=true 跳过检查（脚本里 force 常量变 true）', async () => {
+    const { client, expressions } = makePage({ ok: true, via: 'element.click' });
+    const page = await PageController.attach(client, 'T1');
+    await page.snapshot();
+    await page.act(formatBrowserRef(1, 0), 'click', { force: true });
+    const script = expressions.find((item) => item.includes('const declared')) ?? '';
+    expect(script).toContain('const force = true');
+    expect(script).toContain('elementFromPoint');
+  });
+
+  it('K-25 hidden / disabled 映射为 INVALID_PARAMS（不是 OCCLUDED）', async () => {
+    for (const reason of ['hidden', 'disabled']) {
+      const { client } = makePage({ ok: false, reason, message: '不可操作' });
+      const page = await PageController.attach(client, 'T1');
+      await page.snapshot();
+      await expect(page.act(formatBrowserRef(1, 0), 'click')).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+    }
+  });
+
+  it('K-26 快照披露跨域 iframe 数量', async () => {
+    const send = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'Target.attachToTarget') return { sessionId: 'S1' };
+      if (method === 'Runtime.evaluate') {
+        return {
+          result: { value: { nodes: [], truncated: false, blockedFrames: 2, url: 'https://a', title: 'a' } },
+        };
+      }
+      return {};
+    });
+    const page = await PageController.attach({ send, on: vi.fn(), closed: false } as unknown as CdpClient, 'T1');
+    const snapshot = await page.snapshot();
+    expect(snapshot.blockedFrames).toBe(2);
+  });
+});

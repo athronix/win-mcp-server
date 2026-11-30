@@ -1,4 +1,4 @@
-import { ERROR_CODES, makeError, type ErrorCode, type ToolError } from '../contracts/errors.js';
+import { ERROR_CODES, isToolFailure, makeError, type ErrorCode, type ToolError } from '../contracts/errors.js';
 import { BridgeError } from './bridge.js';
 
 /**
@@ -9,6 +9,8 @@ import { BridgeError } from './bridge.js';
  * 保证"宁可报通用错误，也不把未知码塞进契约"。
  */
 export function remoteErrorToToolError(error: unknown, fallback: ErrorCode = 'INTERNAL'): ToolError {
+  // 已经是领域失败（ToolFailure）就直接用它的错误码，别降级成 INTERNAL
+  if (isToolFailure(error)) return error.toolError;
   if (error instanceof BridgeError) {
     if (error.code === 'TIMEOUT') {
       return makeError('TIMEOUT', error.message);

@@ -9,6 +9,7 @@ import {
   type CapabilitySpec,
   type PowerShellBridge,
 } from '@win-mcp/core';
+import { toToolError } from '../shared/errors.js';
 
 function str(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
@@ -272,6 +273,168 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         return {
           data: { ...(result as Record<string, unknown>), control: probe },
           warnings: probe.consent === 'timeout' ? ['同意倒计时无应答，已按策略自动放行'] : [],
+        };
+      },
+    },
+    {
+      id: 'desktop.ui.batch',
+      name: '批量桌面动作',
+      description:
+        '一次调用按顺序执行多步（≤20 步），减少往返（L2 需审批，受桌面门控约束）。' +
+        'step 支持 act（按 ref 操作）/ input（键鼠）/ wait（等条件）/ snapshot；stopOnError 默认 true（首步失败即停）。' +
+        '不是事务：已完成步骤不回滚；每步结果单独返回。语义动作仍走 UIA 控件模式优先、鼠标回退。',
+      risk: 'L2',
+      destructive: true,
+      timeoutMs: 180_000,
+      inputSchema: {
+        steps: z
+          .array(
+            z.discriminatedUnion('kind', [
+              z.object({
+                kind: z.literal('act'),
+                ref: z.string(),
+                action: z.enum([
+                  'click',
+                  'doubleClick',
+                  'rightClick',
+                  'setValue',
+                  'focus',
+                  'toggle',
+                  'expand',
+                  'collapse',
+                  'select',
+                  'scrollIntoView',
+                  'getText',
+                ]),
+                text: z.string().optional(),
+              }),
+              z.object({
+                kind: z.literal('input'),
+                action: z.enum(['press', 'type', 'click', 'move', 'scroll', 'drag']),
+                chord: z.string().optional(),
+                text: z.string().optional(),
+                x: z.number().int().optional(),
+                y: z.number().int().optional(),
+                toX: z.number().int().optional(),
+                toY: z.number().int().optional(),
+              }),
+              z.object({
+                kind: z.literal('wait'),
+                text: z.string().optional(),
+                role: z.string().optional(),
+                automationId: z.string().optional(),
+                timeoutMs: z.number().int().min(100).max(60000).optional(),
+              }),
+              z.object({
+                kind: z.literal('snapshot'),
+                maxNodes: z.number().int().min(20).max(1500).optional(),
+                maxDepth: z.number().int().min(1).max(20).optional(),
+              }),
+            ]),
+          )
+          .min(1)
+          .max(20)
+          .describe('按顺序执行的步骤'),
+        stopOnError: z.boolean().optional().describe('首步失败即停，默认 true'),
+      },
+      async handler(params) {
+        const steps = Array.isArray(params.steps) ? (params.steps as Record<string, unknown>[]) : [];
+        const stopOnError = params.stopOnError !== false;
+        const hasInput = steps.some((step) => step['kind'] === 'act' || step['kind'] === 'input');
+
+        const batchOutcome = await gate.run('desktop.ui.batch', { hasInput }, async () => {
+          const results: Record<string, unknown>[] = [];
+          let stopped = false;
+
+          for (let index = 0; index < steps.length; index += 1) {
+            const step = steps[index]!;
+            const kind = String(step['kind'] ?? '');
+            try {
+              if (kind === 'act') {
+                const outcome = await guard(
+                  call('Invoke-UiAction', {
+                    Ref: str(step['ref']),
+                    Action: str(step['action']),
+                    Text: str(step['text']),
+                    AllowMouseFallback: true,
+                  }),
+                );
+                results.push({ index, kind, ok: true, via: (outcome as { via?: string }).via });
+              } else if (kind === 'input') {
+                const outcome = await guard(
+                  call('Send-UiInput', {
+                    Action: str(step['action']),
+                    Chord: str(step['chord']),
+                    Text: str(step['text']),
+                    X: num(step['x'], -1),
+                    Y: num(step['y'], -1),
+                    ToX: num(step['toX'], -1),
+                    ToY: num(step['toY'], -1),
+                  }),
+                );
+                results.push({ index, kind, ok: true, sent: (outcome as { sent?: boolean }).sent });
+              } else if (kind === 'wait') {
+                const waited = await guard(
+                  call(
+                    'Wait-UiCondition',
+                    {
+                      Handle: num(step['handle'], 0),
+                      Text: str(step['text']),
+                      Role: str(step['role']),
+                      AutomationId: str(step['automationId']),
+                      TimeoutMs: num(step['timeoutMs'], 10_000),
+                      MaxNodes: 400,
+                      MaxDepth: 8,
+                    },
+                    num(step['timeoutMs'], 10_000) + 10_000,
+                  ),
+                );
+                results.push({ index, kind, ok: true, ref: (waited as { ref?: string }).ref ?? null });
+              } else if (kind === 'snapshot') {
+                const snap = await guard(
+                  call('Get-UiTree', {
+                    Handle: 0,
+                    MaxDepth: num(step['maxDepth'], 8),
+                    MaxNodes: num(step['maxNodes'], 600),
+                  }),
+                );
+                results.push({
+                  index,
+                  kind,
+                  ok: true,
+                  snapshotId: (snap as { snapshotId?: number }).snapshotId ?? null,
+                  nodeCount: (snap as { nodeCount?: number }).nodeCount ?? 0,
+                });
+              } else {
+                throw new ToolFailure('INVALID_PARAMS', `第 ${index} 步 kind 未知：${kind}`);
+              }
+            } catch (error) {
+              const mapped = toToolError(error);
+              results.push({ index, kind, ok: false, code: mapped.code, message: mapped.message.slice(0, 300) });
+              if (stopOnError) {
+                stopped = true;
+                break;
+              }
+            }
+          }
+
+          const failedCount = results.filter((item) => item['ok'] === false).length;
+          return {
+            totals: { total: steps.length, executed: results.length, failed: failedCount, stopped },
+            results,
+          };
+        });
+
+        const outcome = batchOutcome.result as {
+          totals: { total: number; executed: number; failed: number; stopped: boolean };
+          results: Record<string, unknown>[];
+        };
+        return {
+          data: { ...outcome, control: batchOutcome.probe },
+          effectState: outcome.totals.failed === 0 ? 'committed' : 'unknown',
+          ...(outcome.totals.failed > 0
+            ? { warnings: ['批量中有失败步骤，桌面可能处于中间状态，先快照确认再决定下一步'] }
+            : {}),
         };
       },
     },

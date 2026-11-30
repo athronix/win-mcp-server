@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ToolFailure, type CapabilitySpec, type PowerShellBridge } from '@win-mcp/core';
-import { guard } from '../shared/errors.js';
+import { CdpError } from './cdp.js';
+import { guard, toToolError } from '../shared/errors.js';
 import { CdpRuntime } from './runtime.js';
 
 function str(value: unknown, fallback = ''): string {
@@ -235,6 +236,10 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         ref: z.string().describe('元素 ref（@b<snapshot>:e<N>）'),
         action: z.enum(['click', 'setValue', 'focus', 'scrollIntoView', 'getText', 'selectOption', 'submit']).describe('动作'),
         text: z.string().optional().describe('setValue/selectOption 的值'),
+        force: z
+          .boolean()
+          .optional()
+          .describe('跳过动作前置检查（隐藏/禁用/被遮挡）。默认 false：检查不通过就报错，不谎报成功'),
         expect: z
           .array(
             z.object({
@@ -258,8 +263,129 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
             page.act(str(params.ref), str(params.action) as never, {
               text: str(params.text),
               ...(expect !== undefined ? { expect } : {}),
+              ...(params.force === true ? { force: true } : {}),
             }),
           ),
+        };
+      },
+    },
+    {
+      id: 'browser.cdp.frames',
+      name: 'frame 列表',
+      description:
+        '列出页面 frame 树（frameId/父 id/url/是否同源），只读 L0。同源 iframe 的元素已由 snapshot 内联展开；' +
+        '跨域 iframe 需要切换执行上下文，本版本只列出不操作（snapshot 的 blockedFrames 会给出数量）。',
+      risk: 'L0',
+      idempotent: true,
+      timeoutMs: 20_000,
+      inputSchema: {},
+      async handler() {
+        const page = await guard(cdp.ensure());
+        const frames = await guard(page.frames());
+        return {
+          data: { frames, count: frames.length, blocked: frames.filter((item) => !item.sameOrigin && item.parentId !== '').length },
+        };
+      },
+    },
+    {
+      id: 'browser.cdp.batch',
+      name: '批量动作',
+      description:
+        '一次调用按顺序执行多步（≤20 步），减少往返（L2 需审批）。step 支持 act / wait / navigate / snapshot；' +
+        'stopOnError 默认 true（首步失败即停，照 BrowserSkill `bsk_plan` 的语义）。' +
+        '不是事务：已完成的前几步不会回滚；每步结果单独返回，失败的那步带原因。',
+      risk: 'L2',
+      destructive: true,
+      timeoutMs: 180_000,
+      inputSchema: {
+        steps: z
+          .array(
+            z.discriminatedUnion('kind', [
+              z.object({
+                kind: z.literal('act'),
+                ref: z.string(),
+                action: z.enum(['click', 'setValue', 'focus', 'scrollIntoView', 'getText', 'selectOption', 'submit']),
+                text: z.string().optional(),
+                force: z.boolean().optional(),
+              }),
+              z.object({
+                kind: z.literal('wait'),
+                selector: z.string().optional(),
+                text: z.string().optional(),
+                urlContains: z.string().optional(),
+                timeoutMs: z.number().int().min(200).max(30000).optional(),
+              }),
+              z.object({ kind: z.literal('navigate'), url: z.string() }),
+              z.object({ kind: z.literal('snapshot'), maxNodes: z.number().int().min(20).max(1500).optional() }),
+            ]),
+          )
+          .min(1)
+          .max(20)
+          .describe('按顺序执行的步骤'),
+        stopOnError: z.boolean().optional().describe('首步失败即停，默认 true'),
+      },
+      async handler(params) {
+        const page = await guard(cdp.ensure());
+        const steps = Array.isArray(params.steps) ? (params.steps as Record<string, unknown>[]) : [];
+        const stopOnError = params.stopOnError !== false;
+
+        const results: Record<string, unknown>[] = [];
+        let stopped = false;
+
+        for (let index = 0; index < steps.length; index += 1) {
+          const step = steps[index]!;
+          const kind = String(step['kind'] ?? '');
+          try {
+            if (kind === 'act') {
+              const outcome = await page.act(String(step['ref'] ?? ''), String(step['action'] ?? '') as never, {
+                text: str(step['text']),
+                ...(step['force'] === true ? { force: true } : {}),
+              });
+              results.push({ index, kind, ok: true, via: outcome['via'] });
+            } else if (kind === 'wait') {
+              const waited = await page.wait({
+                ...(typeof step['selector'] === 'string' ? { selector: step['selector'] } : {}),
+                ...(typeof step['text'] === 'string' ? { text: step['text'] } : {}),
+                ...(typeof step['urlContains'] === 'string' ? { urlContains: step['urlContains'] } : {}),
+                ...(typeof step['timeoutMs'] === 'number' ? { timeoutMs: step['timeoutMs'] } : {}),
+              });
+              if (!waited.matched) {
+                throw new CdpError('TIMEOUT', `第 ${index} 步等待超时（${waited.waitedMs}ms）`);
+              }
+              results.push({ index, kind, ok: true, waitedMs: waited.waitedMs });
+            } else if (kind === 'navigate') {
+              const nav = await page.navigate(String(step['url'] ?? ''));
+              results.push({ index, kind, ok: true, url: nav.url });
+            } else if (kind === 'snapshot') {
+              const snap = await page.snapshot({
+                ...(typeof step['maxNodes'] === 'number' ? { maxNodes: step['maxNodes'] } : {}),
+              });
+              results.push({ index, kind, ok: true, snapshotId: snap.snapshotId, nodeCount: snap.nodeCount });
+            } else {
+              throw new CdpError('INVALID_PARAMS', `第 ${index} 步 kind 未知：${kind}`);
+            }
+          } catch (error) {
+            const mapped = toToolError(error);
+            results.push({ index, kind, ok: false, code: mapped.code, message: mapped.message.slice(0, 300) });
+            if (stopOnError) {
+              stopped = true;
+              break;
+            }
+          }
+        }
+
+        const failedCount = results.filter((item) => item['ok'] === false).length;
+        return {
+          data: {
+            total: steps.length,
+            executed: results.length,
+            failed: failedCount,
+            stopped,
+            results,
+            note: '批量不是事务：已完成的步骤不会回滚；ref 属于各自快照，导航后必须重新快照',
+          },
+          effectState: failedCount === 0 ? 'committed' : 'unknown',
+          ...(failedCount > 0 ? { warnings: ['批量中有失败步骤，效果可能部分生效（effectState=unknown），不要盲目整体重放'] } : {}),
         };
       },
     },

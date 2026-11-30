@@ -1,4 +1,6 @@
-import { ToolFailure, remoteErrorToToolError } from '@win-mcp/core';
+import { ToolFailure, remoteErrorToToolError, toToolError } from '@win-mcp/core';
+
+export { toToolError };
 
 /**
  * 把桥 / CDP 抛出的领域错误还原成带错误码的 ToolFailure。

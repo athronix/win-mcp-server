@@ -10,6 +10,7 @@ import {
 describe('桌面控制门控表', () => {
   it('D-01 直接输入类归为 direct', () => {
     expect(controlClassOf('desktop.ui.act', { action: 'click' })).toBe('direct');
+    expect(controlClassOf('desktop.ui.batch')).toBe('direct');
     expect(controlClassOf('desktop.input.send', { action: 'type' })).toBe('direct');
   });
 

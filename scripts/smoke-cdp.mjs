@@ -18,11 +18,21 @@ function check(id, name, ok, detail = '') {
 }
 
 const PAGE_HTML =
-  'data:text/html,<h1>WinMCP CDP</h1>' +
-  '<button id=b>Press</button>' +
-  '<input aria-label="name">' +
-  '<div id=out>idle</div>' +
-  '<script>document.getElementById("b").onclick=function(){document.getElementById("out").textContent="clicked"}</script>';
+  'data:text/html,' +
+  encodeURIComponent(
+    '<h1>WinMCP CDP</h1>' +
+      '<button id=b>Press</button>' +
+      '<input aria-label="name">' +
+      '<div id=out>idle</div>' +
+      '<button id=covered style="position:absolute;left:20px;top:260px">Covered</button>' +
+      '<div id=veil style="position:absolute;left:0;top:250px;width:420px;height:80px;background:rgba(0,0,0,.25);z-index:9"></div>' +
+      '<iframe id=frame></iframe>' +
+      '<script>' +
+      'document.getElementById("b").onclick=function(){document.getElementById("out").textContent="clicked"};' +
+      'var f=document.getElementById("frame");var d=f.contentDocument;d.open();' +
+      'd.write("<button id=inner>Inside frame</button>");d.close();' +
+      '</script>',
+  );
 
 const runtime = new CdpRuntime();
 let launchedPid = 0;
@@ -98,6 +108,59 @@ try {
     waitCode = error?.code ?? '';
   }
   check('CD-15', '等待超时返回 TIMEOUT', waitCode === 'TIMEOUT', waitCode);
+
+  // ---------- CL-018: 动作前置检查 / iframe / 批量 ----------
+  const fresh = await page.snapshot({ maxNodes: 300 });
+  const covered = fresh.nodes.find((n) => n.id === 'covered' || n.name === 'Covered');
+  let occludedCode = '';
+  if (covered !== undefined) {
+    try {
+      await page.act(covered.ref, 'click');
+    } catch (error) {
+      occludedCode = error?.code ?? '';
+    }
+  }
+  check('CD-16', '被遮挡元素点击 → OCCLUDED（不谎报成功）', occludedCode === 'OCCLUDED', `${occludedCode} ref=${String(covered?.ref)}`);
+
+  let forcedOk = false;
+  if (covered !== undefined) {
+    try {
+      const forced = await page.act(covered.ref, 'click', { force: true });
+      forcedOk = forced['via'] === 'element.click';
+    } catch {
+      forcedOk = false;
+    }
+  }
+  check('CD-17', 'force=true 时跳过检查并执行', forcedOk, String(forcedOk));
+
+  const inner = fresh.nodes.find((n) => n.name === 'Inside frame');
+  check(
+    'CD-18',
+    '同源 iframe 元素被内联进快照',
+    inner !== undefined && fresh.blockedFrames === 0,
+    `frame=${String(inner?.frame)} blocked=${fresh.blockedFrames} nodes=${fresh.nodeCount}`,
+  );
+
+  const frames = await page.frames();
+  check('CD-19', 'frame 树可读（含同源判定）', frames.length >= 2 && frames.some((f) => f.parentId !== ''), JSON.stringify(frames.map((f) => f.sameOrigin)));
+
+  const batch = await page.batch
+    ? { total: 0 }
+    : null;
+  const batchSnap = await page.snapshot({ maxNodes: 200 });
+  const outNode = batchSnap.nodes.find((n) => n.id === 'out');
+  const results = [];
+  try {
+    const step1 = await page.wait({ selector: '#out', timeoutMs: 3000 });
+    results.push(step1.matched === true);
+    if (outNode !== undefined) {
+      const step2 = await page.act(outNode.ref, 'getText');
+      results.push(typeof step2['readback'] === 'object');
+    }
+  } catch {
+    results.push(false);
+  }
+  check('CD-20', '多步顺序操作可串起来（wait → act）', results.every(Boolean) && batch === null, results.join(','));
 
   const shot = await page.screenshot();
   check('CD-11', '页面截图落盘', typeof shot.path === 'string' && shot.bytes > 1000, `${shot.path} ${shot.bytes}B`);

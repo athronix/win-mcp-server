@@ -7,6 +7,7 @@
  */
 import { spawn } from 'node:child_process';
 import { PowerShellBridge, createSpawnIndicator } from '../packages/core/dist/index.js';
+import { desktopCapabilities } from '../packages/servers/dist/desktop/capabilities.js';
 
 const results = [];
 let failed = 0;
@@ -82,7 +83,9 @@ try {
 
   // ---------- CL-015: 等待机制与指示器 ----------
   if (tree !== null && chosen !== null) {
-    const textNodeForWait = tree.nodes.find((n) => n.role === 'text' && n.name.length >= 2);
+    const textNodeForWait =
+      tree.nodes.find((n) => n.role === 'text' && n.name.length >= 2) ??
+      (tree.window.title.length >= 2 ? { name: tree.window.title } : undefined);
     if (textNodeForWait !== undefined) {
       const needle = textNodeForWait.name.slice(0, Math.min(6, textNodeForWait.name.length));
       const waitHit = await mod('Wait-UiCondition', {
@@ -155,7 +158,32 @@ try {
   const cancelled = await mod('Stop-UiWatch', { WatchId: armedAgain.watchId });
   check('DS-17', 'watch 可显式取消', cancelled.stopped === true, JSON.stringify(cancelled));
 
-  const indicator = createSpawnIndicator({ onError: () => undefined });
+  // ---------- CL-018: 批量动作（真机，只读步骤） ----------
+  // 冒烟里不弹同意框、不画边框，否则会干扰用户
+  process.env['WIN_MCP_DESKTOP_CONSENT_SECONDS'] = '0';
+  process.env['WIN_MCP_DESKTOP_INDICATOR'] = '0';
+  const specs = desktopCapabilities(bridge);
+  const batchHandler = specs.find((item) => item.id === 'desktop.ui.batch')?.handler;
+  let batchOut = null;
+  let batchErr = '';
+  try {
+    if (batchHandler !== undefined) {
+      batchOut = await batchHandler(
+        { steps: [{ kind: 'snapshot', maxNodes: 120 }, { kind: 'wait', role: 'window', timeoutMs: 4000 }] },
+        { traceId: 'smoke-batch', risk: 'L2' },
+      );
+    }
+  } catch (error) {
+    batchErr = error instanceof Error ? error.message : String(error);
+  }
+  check(
+    'DS-18',
+    '批量动作按顺序执行且汇总 totals',
+    batchOut !== null && batchOut.data?.totals?.executed === 2 && batchOut.data?.totals?.failed === 0,
+    batchErr !== '' ? batchErr.slice(0, 160) : JSON.stringify(batchOut?.data?.totals),
+  );
+
+  const indicator = createSpawnIndicator({ onError: () => undefined, enabled: true });
   const handle = indicator.show(1);
   const shown = handle !== null && indicator.active;
   indicator.hide();
