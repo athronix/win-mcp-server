@@ -623,6 +623,9 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '用低级鼠标/键盘钩子录制一段真实操作，返回可重放的动作序列（L2 需审批）。' +
         '每个点击都会反查出命中的 UIA 元素（role/name/automationId/所属窗口），所以重放是按语义而不是按像素。' +
         'captureText=false（默认）时不记录输入内容，只记"发生了输入"；开启后屏幕上所有键盘输入（含密码）都会进入结果，必须先告知用户。' +
+        '开启 captureText 时会同时轮询焦点元素的值做差分，所以**输入法组字（中文/日文/韩文）也能录到**' +
+        '（textSource=uia-diff）；轮询在本进程外进行，不影响输入手感。密码框不采样。' +
+        '前台窗口变化会插一条 focus 动作，重放时据此切换窗口，跨应用流程才不会把字打进别的窗口。' +
         '钩子进程只记坐标（回调必须微秒级返回），语义反查在本进程异步完成，因此不影响你的输入手感。' +
         '**强烈建议传 handle** 限定录制范围：不传是全桌面，用户一边录一边用电脑时，别的窗口操作也会被录进去，重放时会重演。',
       risk: 'L2',
@@ -644,12 +647,13 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
           'desktop.recorder.capture',
           { durationMs: num(params.durationMs, 10_000) },
           async () => {
+            const targetHandle = num(params.handle, 0);
             const result = await captureRecording({
               durationMs: num(params.durationMs, 10_000),
               captureText: params.captureText === true,
               captureKeyboard: params.captureKeyboard !== false,
               maxActions: num(params.maxActions, 500),
-              handle: num(params.handle, 0),
+              handle: targetHandle,
               // 钩子只给坐标，语义在这里补（bridge 往返 ~400ms，异步不影响输入）
               resolveTarget: async (x, y) => {
                 try {
@@ -669,6 +673,38 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
                   return null;
                 }
               },
+              // 输入法组字不经过键盘钩子（vkCode 变成 229），只能靠轮询焦点元素
+              // 的值再取差集。这里在进程外采样，钩子回调完全不受影响。
+              sampleText: async () => {
+                try {
+                  const focused = await call<{
+                    found?: boolean;
+                    role?: string;
+                    name?: string;
+                    automationId?: string;
+                    isPassword?: boolean;
+                    value?: string;
+                    windowHandle?: number;
+                    windowTitle?: string;
+                  }>('Get-UiFocusedText', {}, 8_000);
+                  if (focused.found !== true) return null;
+                  // 密码框永不采样：拿不到真值，也不该拿
+                  if (focused.isPassword === true) return null;
+                  const handle = Number(focused.windowHandle ?? 0);
+                  // handle 作用域同样约束采样：不在录制窗口里的输入不该进结果
+                  if (targetHandle > 0 && handle !== targetHandle) return null;
+                  return {
+                    elementKey: `${handle}:${String(focused.role ?? '')}:${String(
+                      focused.automationId ?? '',
+                    ) || String(focused.name ?? '')}`,
+                    value: String(focused.value ?? ''),
+                    windowHandle: handle,
+                    windowTitle: String(focused.windowTitle ?? ''),
+                  };
+                } catch {
+                  return null;
+                }
+              },
             });
 
             if (result.unavailableReason !== undefined) {
@@ -681,6 +717,9 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
               actionCount: result.actionCount,
               elapsedMs: result.elapsedMs,
               captureText: result.captureText,
+              textSource: result.textSource,
+              sampleCount: result.sampleCount,
+              editCount: result.editCount,
               installed: result.installed,
               resolveCalls: result.resolveCalls,
               resolveAvgMs: result.resolveAvgMs,
@@ -716,6 +755,9 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       description:
         '按语义重放一次录制（L2 需审批）。每个点击先按 (窗口, automationId 或 role+name) 在当前 UI 里找元素，' +
         '找到就用 UIA 动作点（与录制时的窗口位置无关）；找不到才退回按坐标点击，并在结果里标 degraded。' +
+        '录制里的 focus 步会把对应窗口置前（先 AttachThreadInput 再 SetForegroundWindow 并回读验证），' +
+        '所以跨应用流程的按键会落到目标窗口而不是"重放那一刻恰好在前台的窗口"；' +
+        '不想要这个行为就传 focusWindows=false（此时跨窗口流程基本必然错位）。' +
         '建议先 dryRun=true 看计划：它会告诉你每一步能不能对上，不会真的操作。' +
         '不是事务：中途失败不会回滚已执行的步骤。',
       risk: 'L2',
@@ -725,6 +767,10 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         recordingId: z.string().min(8).describe('desktop.recorder.capture 返回的 id'),
         dryRun: z.boolean().optional().describe('只生成计划不执行，默认 false'),
         stopOnError: z.boolean().optional().describe('首步失败即停，默认 true'),
+        focusWindows: z
+          .boolean()
+          .optional()
+          .describe('执行前把录制里的窗口置前（默认 true）；关掉后跨窗口流程会错位'),
       },
       async handler(params) {
         const record = recordings.get(str(params.recordingId));
@@ -733,12 +779,34 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         }
         const dryRun = params.dryRun === true;
         const stopOnError = params.stopOnError !== false;
+        const focusWindows = params.focusWindows !== false;
 
         return gate.run('desktop.recorder.replay', { recordingId: record.recordingId, steps: record.actionCount }, async () => {
           const results: Record<string, unknown>[] = [];
           let failed = 0;
           let stopped = false;
+          let focusedHandle = 0;
+          let focusFailures = 0;
           let lastResolvedRef: string | null = null;
+
+          // 把某个窗口置前；已经在前台就跳过（每次都抢前台会打断用户）
+          const ensureFocus = async (handle: number | undefined): Promise<void> => {
+            if (dryRun || !focusWindows) return;
+            if (handle === undefined || handle <= 0 || handle === focusedHandle) return;
+            try {
+              const out = await call<{ focused?: boolean; foreground?: number }>(
+                'Focus-Window',
+                { Handle: handle },
+                15_000,
+              );
+              focusedHandle = Number(out?.foreground ?? handle);
+              if (out?.focused !== true) focusFailures += 1;
+            } catch {
+              // 窗口已关闭：交给这一步自己失败，别把整轮重放搞挂
+              focusFailures += 1;
+              focusedHandle = handle;
+            }
+          };
 
           // 把录制的 (role,name,automationId) 映射到当前 UI 的 ref
           const locateTarget = async (
@@ -773,6 +841,22 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
           for (let index = 0; index < record.actions.length; index += 1) {
             const action = record.actions[index]!;
             try {
+              if (action.kind === 'focus') {
+                await ensureFocus(action.windowHandle);
+                results.push({
+                  index,
+                  kind: 'focus',
+                  ok: true,
+                  windowHandle: action.windowHandle ?? 0,
+                  windowTitle: action.windowTitle ?? '',
+                });
+                continue;
+              }
+
+              // 非 focus 步也兜一层：录制里没有显式 focus（老录制）时，
+              // 至少保证点击/按键落在它本该落的窗口里
+              await ensureFocus(action.windowHandle);
+
               if (action.kind === 'click') {
                 if (action.target !== null && action.target !== undefined) {
                   const hit = await locateTarget(action.target, action.windowHandle);
@@ -843,7 +927,16 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
 
           const degraded = results.filter((item) => item['degraded'] === true).length;
           return {
-            totals: { total: record.actions.length, executed: results.length, failed, stopped, degraded, dryRun },
+            totals: {
+              total: record.actions.length,
+              executed: results.length,
+              failed,
+              stopped,
+              degraded,
+              dryRun,
+              focused: results.filter((item) => item['kind'] === 'focus').length,
+              focusFailures,
+            },
             results,
             lastRef: lastResolvedRef,
           };
@@ -854,9 +947,14 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
             effectState: totals.dryRun === true ? ('committed' as const) : totals.failed === 0 ? ('committed' as const) : ('unknown' as const),
             ...(totals.dryRun === true
               ? { warnings: ['dryRun：只生成计划，未执行任何操作'] }
-              : totals.degraded > 0
-                ? { warnings: [`${totals.degraded} 步只能按坐标点击（元素没对上），换个窗口位置就会点错`] }
-                : {}),
+              : [
+                  ...(totals.focusFailures > 0
+                    ? [`有 ${totals.focusFailures} 次窗口置前没成功（可能被前台锁定或窗口已关闭），这些步可能操作到了别的窗口`]
+                    : []),
+                  ...(totals.degraded > 0
+                    ? [`${totals.degraded} 步只能按坐标点击（元素没对上），换个窗口位置就会点错`]
+                    : []),
+                ]),
           };
         });
       },

@@ -2,6 +2,18 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-026 录制补全：窗口切换 + IME 组字（v0.20.0）
+
+| 项 | 内容 |
+|---|---|
+| 修的问题 | ① 跨应用流程重放会打进"重放那一刻的前台窗口"；② 输入法打出的汉字一个也录不到 |
+| 窗口切换 | 键盘事件补 `windowHandle`/`windowTitle`；折叠时在句柄变化处插 `focus` 步；重放用 `Focus-Window`（AttachThreadInput 抢前台 + 回读验证） |
+| IME 组字 | 钩子拿不到（vkCode 是 231 VK_PACKET）；改为轮询 `Get-UiFocusedText` + 按"连续输入段"取差，密码框不采样 |
+| 新增字段 | `textSource: uia-diff|keymap`、`sampleCount`/`editCount`、replay 的 `totals.focused`/`focusFailures`、参数 `focusWindows` |
+| 关键取舍 | 有采样结果时丢弃钩子映射的 ASCII 字符键（代表"按键"而非"结果"），控制键仍保留 |
+| 踩坑 | ① UIA TreeWalker 找顶层窗口每次 3 秒 → 改 Win32 GetAncestor（采样 3 次/10s → 85 次/10s）；② 过滤 vkCode==0 无效，实际是 231；③ 两个 TopMost 窗口重叠导致句柄全错；④ 外部进程注入点击被门控判成用户夺回 |
+| 验证 | 380 tests / 31 files（recorder 新增 8 条）；smoke:recorder 14/14（新增 RR-12..RR-14） |
+
 ## CL-025 嵌套 iframe 的遮挡传递（v0.19.0）
 
 | 项 | 内容 |

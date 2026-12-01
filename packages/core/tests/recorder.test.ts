@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { RecordingStore, foldActions, type RecordingResult } from '../src/desktop/recorder.js';
+import {
+  RecordingStore,
+  deriveEdits,
+  diffText,
+  foldActions,
+  type RecordingResult,
+} from '../src/desktop/recorder.js';
 
 const rawKey = (atMs: number, char: string, vk = 65) => ({ atMs, kind: 'key', vk, char });
 const rawClick = (atMs: number, x = 10, y = 20) => ({
@@ -47,7 +53,7 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
     expect(actions[1]?.vk).toBe(13);
   });
 
-  it('R-06 点击保留元素语义与窗口归属', () => {
+  it('R-06 点击保留元素语义与窗口归属（前面自动补一条 focus）', () => {
     const actions = foldActions(
       [
         {
@@ -64,7 +70,10 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
       ],
       false,
     );
-    expect(actions[0]).toMatchObject({
+    // 窗口句柄变化先插 focus：重放不切窗口的话，这次点击会落在别的窗口上
+    expect(actions.map((item) => item.kind)).toEqual(['focus', 'click']);
+    expect(actions[0]).toMatchObject({ kind: 'focus', windowHandle: 99, windowTitle: '标题' });
+    expect(actions[1]).toMatchObject({
       kind: 'click',
       x: 5,
       y: 6,
@@ -80,6 +89,101 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
     const actions = foldActions([{ atMs: 1, kind: 'wheel', x: 3, y: 4, delta: -120 }], false);
     expect(actions[0]).toMatchObject({ kind: 'wheel', delta: -120 });
   });
+
+  it('R-14 窗口切换会插 focus（同一窗口连续动作不重复插）', () => {
+    const actions = foldActions(
+      [
+        { atMs: 10, kind: 'click', x: 1, y: 1, button: 'left', windowHandle: 100, windowTitle: 'A' },
+        { atMs: 60, kind: 'click', x: 2, y: 2, button: 'left', windowHandle: 100, windowTitle: 'A' },
+        { atMs: 200, kind: 'click', x: 3, y: 3, button: 'left', windowHandle: 200, windowTitle: 'B' },
+      ],
+      false,
+    );
+    expect(actions.map((item) => item.kind)).toEqual(['focus', 'click', 'click', 'focus', 'click']);
+    expect(actions[0]?.windowHandle).toBe(100);
+    expect(actions[3]?.windowHandle).toBe(200);
+    expect(actions[3]?.windowTitle).toBe('B');
+  });
+
+  it('R-15 拿不到窗口句柄时不臆造 focus', () => {
+    const actions = foldActions([rawClick(0), rawClick(50)], false);
+    expect(actions.every((item) => item.kind === 'click')).toBe(true);
+  });
+});
+
+describe('IME 组字：焦点文本采样 + 差分', () => {
+  const sample = (atMs: number, value: string, key = '1:edit:search') => ({ atMs, key, value, windowHandle: 1 });
+
+  it('R-16 diffText 用前缀/后缀夹逼，组字替换能还原成"插入了什么"', () => {
+    expect(diffText('', '你')).toEqual({ inserted: '你', removed: '' });
+    expect(diffText('ni', '你')).toEqual({ inserted: '你', removed: 'ni' });
+    expect(diffText('ab', 'ab')).toBeNull();
+    expect(diffText('abc', 'abd')).toEqual({ inserted: 'd', removed: 'c' });
+    expect(diffText('hello', 'heo')).toEqual({ inserted: '', removed: 'll' });
+  });
+
+  it('R-17 deriveEdits 按"连续输入段"取差：组字过程只留最终结果，不同元素互不干扰', () => {
+    const edits = deriveEdits([
+      sample(10, ''),
+      sample(40, 'n'),
+      sample(70, 'ni'),
+      sample(100, '你'),
+      sample(130, '你', '2:edit:other'),
+      sample(160, '你好', '2:edit:other'),
+    ]);
+    // 第一个元素：段首 "" -> 段尾 "你"（不是 n、i、你 三条）
+    // 第二个元素：段首 "你" -> 段尾 "你好"
+    expect(edits.map((item) => item.inserted)).toEqual(['你', '好']);
+    expect(edits[0]?.key).toBe('1:edit:search');
+    expect(edits[1]?.key).toBe('2:edit:other');
+  });
+
+  it('R-17b 停顿超过 1.5 秒会切成两段输入', () => {
+    const edits = deriveEdits([sample(0, ''), sample(100, 'abc'), sample(3000, 'abcdef')]);
+    expect(edits.map((item) => item.inserted)).toEqual(['abc', 'def']);
+  });
+
+  it('R-18 有采样结果时用 uia-diff 文本，ASCII 字符键不再单独成步（特殊键保留）', () => {
+    const actions = foldActions(
+      [
+        rawKey(0, 'n', 78),
+        rawKey(60, 'i', 73),
+        rawKey(120, '', 13), // Enter
+      ],
+      true,
+      { edits: [{ atMs: 130, key: 'k', inserted: '你好', removed: 'ni', windowHandle: 1 }] },
+    );
+    const kinds = actions.filter((item) => item.kind !== 'focus').map((item) => item.kind);
+    expect(kinds).toEqual(['key', 'type']);
+    const typed = actions.find((item) => item.kind === 'type');
+    expect(typed).toMatchObject({ text: '你好', textSource: 'uia-diff', windowHandle: 1 });
+    expect(actions.find((item) => item.kind === 'key')?.vk).toBe(13);
+  });
+
+  it('R-19 没有采样结果时退回 keymap（英文仍可用）', () => {
+    const actions = foldActions([rawKey(0, 'a'), rawKey(40, 'b')], true, { edits: [] });
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toMatchObject({ kind: 'type', text: 'ab', textSource: 'keymap' });
+  });
+
+  it('R-20 采样时间戳与钩子时间戳合并后按时间重排', () => {
+    const actions = foldActions(
+      [
+        rawClick(100, 5, 5),
+        rawKey(400, '', 13),
+      ],
+      true,
+      { edits: [{ atMs: 200, key: 'k', inserted: 'X', removed: '' }] },
+    );
+    const body = actions.filter((item) => item.kind !== 'focus');
+    expect(body.map((item) => item.kind)).toEqual(['click', 'type', 'key']);
+    expect(body.map((item) => item.atMs)).toEqual([100, 200, 400]);
+  });
+
+  it('R-21 只有删除没有插入时不产出 type（重放不做删除）', () => {
+    const edits = deriveEdits([sample(0, 'abc'), sample(50, 'ab')]);
+    expect(edits).toEqual([]);
+  });
 });
 
 describe('RecordingStore：内存存储 + TTL + LRU', () => {
@@ -93,6 +197,9 @@ describe('RecordingStore：内存存储 + TTL + LRU', () => {
     resolveCalls: 0,
     resolveAvgMs: 0,
     captureText: false,
+    textSource: 'none',
+    sampleCount: 0,
+    editCount: 0,
     installed: 'mouse=ok',
   });
 

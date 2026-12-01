@@ -21,7 +21,13 @@ export interface RecordedTarget {
 
 export interface RecordedAction {
   atMs: number;
-  kind: 'click' | 'wheel' | 'key' | 'type';
+  /**
+   * focus：把某个窗口置前。
+   *
+   * 录制时一旦前台窗口发生变化就插一条 —— 跨应用流程（先点浏览器再点编辑器）
+   * 重放时如果不先切窗口，按键会落到"重放那一刻恰好在前台"的窗口里。
+   */
+  kind: 'click' | 'wheel' | 'key' | 'type' | 'focus';
   x?: number;
   y?: number;
   button?: 'left' | 'right';
@@ -30,12 +36,39 @@ export interface RecordedAction {
   shift?: boolean;
   /** kind=type 时是聚合后的文本 */
   text?: string;
+  /**
+   * 文本是怎么来的：
+   * - `uia-diff`：轮询焦点元素的值取差集，IME 组字（中文/日文/韩文）也能拿到
+   * - `keymap`：钩子的 vkCode 映射成 ASCII（只对英文有效）
+   */
+  textSource?: 'keymap' | 'uia-diff';
   target?: RecordedTarget | null;
   /** 动作发生时鼠标所在的顶层窗口（target 为 null 时也有） */
   windowHandle?: number;
   windowTitle?: string;
   /** 后台线程反查元素语义花的毫秒数（不影响用户输入） */
   resolveMs?: number;
+}
+
+/** 一次"焦点元素文本"采样 */
+export interface TextSample {
+  /** 相对录制开始的毫秒数 */
+  atMs: number;
+  /** 元素身份（窗口 + role + automationId/name），不同元素的值不能互相 diff */
+  key: string;
+  value: string;
+  windowHandle?: number;
+  windowTitle?: string;
+}
+
+/** 两次采样之间发生的文本变化 */
+export interface TextEdit {
+  atMs: number;
+  key: string;
+  inserted: string;
+  removed: string;
+  windowHandle?: number;
+  windowTitle?: string;
 }
 
 export interface RecordingResult {
@@ -51,6 +84,12 @@ export interface RecordingResult {
   resolveCalls: number;
   resolveAvgMs: number;
   captureText: boolean;
+  /** 本次录制的文本来源（uia-diff 才支持 IME 组字） */
+  textSource: 'none' | 'keymap' | 'uia-diff';
+  /** 焦点文本采样次数（开启 captureText 时才有） */
+  sampleCount: number;
+  /** 从采样里推出的文本编辑次数 */
+  editCount: number;
   /** 钩子安装状态，如 `mouse=ok keyboard=ok` */
   installed: string;
   unavailableReason?: string;
@@ -105,9 +144,26 @@ export interface CaptureOptions {
    * 不传就只留坐标：录制仍可用，但重放只能按坐标点，换个窗口位置就错位。
    */
   resolveTarget?: (x: number, y: number) => Promise<RecordedTarget | null>;
+  /**
+   * 焦点元素文本采样（只在 captureText=true 时调用）。
+   *
+   * 输入法的组字结果永远不会经过低级键盘钩子，只能靠"轮询焦点元素的值 + 取差集"
+   * 还原。不传就退化成 keymap（只对英文有效）。
+   */
+  sampleText?: () => Promise<FocusSampleInput | null>;
+  /** 采样间隔，默认 120ms。太小会压 UIA，太大会把两次输入合并成一段 */
+  sampleIntervalMs?: number;
   command?: string;
   scriptPath?: string;
   spawnImpl?: RecorderSpawn;
+}
+
+/** capabilities 层把 `Get-UiFocusedText` 的结果映射成这个形状 */
+export interface FocusSampleInput {
+  elementKey: string;
+  value: string;
+  windowHandle?: number;
+  windowTitle?: string;
 }
 
 function defaultScriptPath(): string {
@@ -119,18 +175,150 @@ function defaultScriptPath(): string {
 const TYPE_GAP_MS = 1500;
 
 /**
+ * 纯文本差分：返回 prev -> next 的插入/删除片段。
+ *
+ * 用公共前缀 + 公共后缀夹逼，不做真正的 LCS —— 录制只需要"这次多了什么"，
+ * 而输入法组字的表现正好是 `n` -> `ni` -> `你`：夹逼后 inserted=`你`、removed=`ni`，
+ * 重放只按 inserted 打字就对了。
+ */
+export function diffText(prev: string, next: string): { inserted: string; removed: string } | null {
+  if (prev === next) return null;
+  const shortest = Math.min(prev.length, next.length);
+  let start = 0;
+  while (start < shortest && prev[start] === next[start]) start += 1;
+  let endPrev = prev.length;
+  let endNext = next.length;
+  while (endPrev > start && endNext > start && prev[endPrev - 1] === next[endNext - 1]) {
+    endPrev -= 1;
+    endNext -= 1;
+  }
+  return { inserted: next.slice(start, endNext), removed: prev.slice(start, endPrev) };
+}
+
+/**
+ * 把焦点文本采样序列变成"文本编辑事件"。
+ *
+ * 为什么需要它：低级键盘钩子只看到 vkCode，输入法把按键吃掉后组出的汉字
+ * 永远不会经过钩子（vkCode 变成 229）。轮询焦点元素的值再取差集，是唯一
+ * 能在不注入 DLL 的前提下拿到组字结果的办法。
+ *
+ * 按"连续输入段"取差，而不是逐次采样取差：输入法组字的过程是
+ * `""` -> `n` -> `ni` -> `你`，逐次取差会得到 `n`、`i`、`你`（重放就变成
+ * 先打 ni 再打"你"）。把 1.5 秒内的连续变化合成一段，只取段首与段尾的差，
+ * 结果就是用户真正想输入的内容。
+ */
+export function deriveEdits(samples: readonly TextSample[]): TextEdit[] {
+  interface Run {
+    startValue: string;
+    lastValue: string;
+    lastAtMs: number;
+    windowHandle?: number;
+    windowTitle?: string;
+  }
+  const runs = new Map<string, Run>();
+  const edits: TextEdit[] = [];
+
+  const flush = (key: string, run: Run): void => {
+    const diff = diffText(run.startValue, run.lastValue);
+    if (diff === null || diff.inserted.length === 0) return;
+    edits.push({
+      atMs: run.lastAtMs,
+      key,
+      inserted: diff.inserted,
+      removed: diff.removed,
+      ...(run.windowHandle !== undefined ? { windowHandle: run.windowHandle } : {}),
+      ...(run.windowTitle !== undefined && run.windowTitle.length > 0 ? { windowTitle: run.windowTitle } : {}),
+    });
+  };
+
+  for (const sample of samples) {
+    const run = runs.get(sample.key);
+    if (run === undefined) {
+      runs.set(sample.key, {
+        startValue: sample.value,
+        lastValue: sample.value,
+        lastAtMs: sample.atMs,
+        ...(sample.windowHandle !== undefined ? { windowHandle: sample.windowHandle } : {}),
+        ...(sample.windowTitle !== undefined ? { windowTitle: sample.windowTitle } : {}),
+      });
+      continue;
+    }
+    if (sample.atMs - run.lastAtMs > TYPE_GAP_MS) {
+      // 停顿太久：上一段结账，这一段的起点是停顿前的值
+      flush(sample.key, run);
+      run.startValue = run.lastValue;
+    }
+    run.lastValue = sample.value;
+    run.lastAtMs = sample.atMs;
+    if (sample.windowHandle !== undefined) run.windowHandle = sample.windowHandle;
+    if (sample.windowTitle !== undefined) run.windowTitle = sample.windowTitle;
+  }
+
+  for (const [key, run] of runs) flush(key, run);
+  edits.sort((left, right) => left.atMs - right.atMs);
+  return edits;
+}
+
+/**
+ * 前台窗口变化的地方插一条 focus 动作。
+ *
+ * 重放顺序照抄录制顺序，所以"先切窗口再操作"这件事必须显式变成一步。
+ * 只有拿到句柄的动作才能作为锚点；句柄为 0（反查不出窗口）时不动。
+ */
+function insertFocusSteps(events: readonly RecordedAction[]): RecordedAction[] {
+  const out: RecordedAction[] = [];
+  let current = 0;
+  for (const event of events) {
+    const handle = event.windowHandle ?? 0;
+    if (handle > 0 && handle !== current) {
+      out.push({
+        atMs: event.atMs,
+        kind: 'focus',
+        windowHandle: handle,
+        ...(event.windowTitle !== undefined && event.windowTitle.length > 0
+          ? { windowTitle: event.windowTitle }
+          : {}),
+      });
+      current = handle;
+    }
+    out.push(event);
+  }
+  return out;
+}
+
+/**
  * 把原始钩子事件折叠成可重放的动作。
  *
  * 为什么聚合：逐字符记录一次点击会得到"按下 a、按下 b、按下 c"三条，
  * 重放时逐个发按键既慢又容易丢焦点。折叠成 `type { text: "abc" }` 更贴近意图。
+ *
+ * `edits` 非空时**只信 edits 的文本**：钩子映射出来的 ASCII 是"按键"而不是
+ * "结果"，输入法场景下两者完全不一致（按了 n、i，结果是"你"）。此时字符键
+ * 不再单独产出动作，控制键（Enter/Tab/Backspace…）仍然保留 —— 它们产生的是
+ * 行为而不是文本。
  */
-export function foldActions(raw: readonly RawAction[], captureText: boolean): RecordedAction[] {
+export function foldActions(
+  raw: readonly RawAction[],
+  captureText: boolean,
+  options: { edits?: readonly TextEdit[] } = {},
+): RecordedAction[] {
+  const edits = options.edits ?? [];
+  const preferEdits = captureText && edits.length > 0;
   const out: RecordedAction[] = [];
-  let pending: { atMs: number; chars: string[] } | null = null;
+  let pending: { atMs: number; chars: string[]; windowHandle?: number; windowTitle?: string } | null = null;
 
   const flush = (): void => {
     if (pending === null) return;
-    out.push({ atMs: pending.atMs, kind: 'type', text: pending.chars.join('') });
+    out.push({
+      atMs: pending.atMs,
+      kind: 'type',
+      text: pending.chars.join(''),
+      textSource: 'keymap',
+      ...(pending.windowHandle !== undefined ? { windowHandle: pending.windowHandle } : {}),
+      ...(pending.windowTitle !== undefined && pending.windowTitle.length > 0
+        ? { windowTitle: pending.windowTitle }
+        : {}),
+    });
     pending = null;
   };
 
@@ -138,21 +326,31 @@ export function foldActions(raw: readonly RawAction[], captureText: boolean): Re
     if (item.kind === 'key') {
       const char = item.char ?? '';
       if (!captureText || char.length === 0) {
-        // 没开文本捕获，或这是特殊键（Enter/Tab/方向键）：单独记一个按键
+        // 没开文本捕获 / 特殊键（Enter/Tab/Backspace…）：单独记一个按键
         flush();
         out.push({
           atMs: item.atMs,
           kind: 'key',
           ...(typeof item.vk === 'number' ? { vk: item.vk } : {}),
           ...(item.shift === true ? { shift: true } : {}),
+          ...(typeof item.windowHandle === 'number' ? { windowHandle: item.windowHandle } : {}),
+          ...(typeof item.windowTitle === 'string' && item.windowTitle.length > 0
+            ? { windowTitle: item.windowTitle }
+            : {}),
         });
         continue;
       }
+      // 文本已由采样（uia-diff）负责：字符键不再单独成步，否则会重复打字
+      if (preferEdits) continue;
       if (pending !== null && item.atMs - pending.atMs > TYPE_GAP_MS) flush();
-      if (pending === null) pending = { atMs: item.atMs, chars: [] };
+      if (pending === null) {
+        pending = { atMs: item.atMs, chars: [] };
+      }
       pending.chars.push(char);
-      // 更新"最后活动时间"用于判断断点
-      pending.atMs = pending.atMs;
+      if (pending.windowHandle === undefined && typeof item.windowHandle === 'number') {
+        pending.windowHandle = item.windowHandle;
+        if (typeof item.windowTitle === 'string') pending.windowTitle = item.windowTitle;
+      }
       continue;
     }
 
@@ -170,7 +368,23 @@ export function foldActions(raw: readonly RawAction[], captureText: boolean): Re
   }
 
   flush();
-  return out;
+
+  if (preferEdits) {
+    for (const edit of edits) {
+      out.push({
+        atMs: edit.atMs,
+        kind: 'type',
+        text: edit.inserted,
+        textSource: 'uia-diff',
+        ...(edit.windowHandle !== undefined ? { windowHandle: edit.windowHandle } : {}),
+        ...(edit.windowTitle !== undefined ? { windowTitle: edit.windowTitle } : {}),
+      });
+    }
+    // 采样时间戳和钩子时间戳来自两个时钟，合并后要按时间重排
+    out.sort((left, right) => left.atMs - right.atMs);
+  }
+
+  return insertFocusSteps(out);
 }
 
 export async function captureRecording(options: CaptureOptions = {}): Promise<RecordingResult> {
@@ -218,6 +432,9 @@ export async function captureRecording(options: CaptureOptions = {}): Promise<Re
     resolveCalls: 0,
     resolveAvgMs: 0,
     captureText,
+    textSource: captureText ? 'keymap' : 'none',
+    sampleCount: 0,
+    editCount: 0,
     installed: '',
   };
 
@@ -247,17 +464,51 @@ export async function captureRecording(options: CaptureOptions = {}): Promise<Re
     let resolveChain: Promise<void> = Promise.resolve();
     let resolveCount = 0;
 
+    // 焦点文本采样（IME 组字）。串行采样：上一次还没回来就跳过这次 tick，
+    // 否则 UIA 查询会堆积，反而拖慢每一次采样。
+    const samples: TextSample[] = [];
+    const sampleText = options.sampleText;
+    const sampleIntervalMs = Math.min(Math.max(options.sampleIntervalMs ?? 120, 40), 1_000);
+    const spawnAt = Date.now();
+    let sampling = false;
+    const sampleTimer =
+      captureText && sampleText !== undefined
+        ? setInterval(() => {
+            if (settled || sampling) return;
+            sampling = true;
+            void Promise.resolve()
+              .then(() => sampleText())
+              .then((sample) => {
+                if (sample === null || settled) return;
+                samples.push({
+                  atMs: Date.now() - spawnAt,
+                  key: sample.elementKey,
+                  value: sample.value,
+                  ...(sample.windowHandle !== undefined ? { windowHandle: sample.windowHandle } : {}),
+                  ...(sample.windowTitle !== undefined ? { windowTitle: sample.windowTitle } : {}),
+                });
+              })
+              .catch(() => undefined)
+              .finally(() => {
+                sampling = false;
+              });
+          }, sampleIntervalMs)
+        : undefined;
+    if (sampleTimer !== undefined && typeof sampleTimer.unref === 'function') sampleTimer.unref();
+
     const finish = (reason?: string): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (sampleTimer !== undefined) clearInterval(sampleTimer);
       try {
         child.kill('SIGTERM');
       } catch {
         // 已退出
       }
       void resolveChain.then(() => {
-        const actions = foldActions(raw, captureText);
+        const edits = deriveEdits(samples);
+        const actions = foldActions(raw, captureText, { edits });
         resolve({
           ...empty,
           actions,
@@ -267,6 +518,9 @@ export async function captureRecording(options: CaptureOptions = {}): Promise<Re
           elapsedMs,
           resolveCalls: resolveCount,
           resolveAvgMs: resolveCount > 0 ? Math.round(resolveAvgMs / resolveCount) : 0,
+          textSource: captureText ? (edits.length > 0 ? 'uia-diff' : 'keymap') : 'none',
+          sampleCount: samples.length,
+          editCount: edits.length,
           installed,
           ...(reason !== undefined ? { unavailableReason: reason } : {}),
         });

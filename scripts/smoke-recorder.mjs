@@ -37,7 +37,7 @@ const handlerOf = (id) => {
 const ctx = (risk) => ({ traceId: `smoke-${Date.now()}`, risk });
 
 // 靶子窗口：报告按钮坐标，并在关闭时报告点击数
-const target = spawn('pwsh', ['-NoProfile', '-STA', '-File', `${ROOT}/scripts/click-target.ps1`, '-DurationMs', '26000'], {
+const target = spawn('pwsh', ['-NoProfile', '-STA', '-File', `${ROOT}/scripts/click-target.ps1`, '-DurationMs', '45000'], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let buttonPos = null;
@@ -239,6 +239,130 @@ check('RR-10', '应用侧确实收到了重放的点击', (clicksAtEnd ?? 0) >= 
 
 const list = await handlerOf('desktop.recorder.list')({}, ctx('L0'));
 check('RR-11', '录制列表可查', Array.isArray(list.data.items) && list.data.items.length >= 1, `count=${list.data.items.length}`);
+
+// ---------- CL-026：打字（uia-diff）与 focus 步 ----------
+// 单独起一个靶子：阶段一的靶子有自己的生命周期（退出时报点击计数），
+// 不适合再借来跑第二段录制。
+const t3 = spawn(
+  'pwsh',
+  ['-NoProfile', '-STA', '-File', `${ROOT}/scripts/click-target.ps1`, '-DurationMs', '30000', '-Title', 'WinMcpRecTargetB', '-PosX', '40', '-PosY', '40'],
+  { stdio: ['ignore', 'pipe', 'pipe'] },
+);
+let t3Ready = false;
+t3.stdout.on('data', (d) => {
+  for (const line of String(d).split(/\r?\n/)) if (line.startsWith('BUTTON|')) t3Ready = true;
+});
+for (let i = 0; i < 60 && !t3Ready; i += 1) await sleep(100);
+
+const focusByTitle = async (title) => {
+  const proc = spawn('pwsh', ['-NoProfile', '-File', `${ROOT}/scripts/focus-target.ps1`, '-Title', title], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  await new Promise((r) => proc.on('exit', r));
+  await sleep(400);
+};
+
+await focusByTitle('WinMcpRecTargetB');
+const tree3 = await bridge.call(
+  'module',
+  { module: 'desktop', function: 'Get-UiTree', args: { Handle: 0, MaxDepth: 8, MaxNodes: 1200 } },
+  { timeoutMs: 30_000 },
+);
+const t3Handle = Number(tree3.window?.handle ?? 0);
+const centerOf = (node) =>
+  node?.bounds != null && node.bounds.width > 0
+    ? { x: Math.round(node.bounds.x + node.bounds.width / 2), y: Math.round(node.bounds.y + node.bounds.height / 2) }
+    : null;
+const btn3Pos = centerOf((tree3.nodes ?? []).find((n) => String(n.name).includes('RecordMe')));
+const box3Pos = centerOf((tree3.nodes ?? []).find((n) => String(n.name) === 'recordInput'));
+log(`第二段靶子 handle=${t3Handle} 按钮=${JSON.stringify(btn3Pos)} 输入框=${JSON.stringify(box3Pos)}`);
+
+const clickAtPos = async (pos) => {
+  if (pos === null) return;
+  const proc = spawn('pwsh', ['-NoProfile', '-File', `${ROOT}/scripts/click-at.ps1`, '-X', String(pos.x), '-Y', String(pos.y)], { stdio: 'ignore' });
+  await new Promise((r) => proc.on('exit', r));
+  await sleep(300);
+};
+
+const rec2Promise = handlerOf('desktop.recorder.capture')(
+  { durationMs: 10_000, captureText: true, handle: t3Handle },
+  ctx('L2'),
+);
+// 等钩子装好再动手：录制子进程要起 PowerShell + Add-Type，实测约 2 秒，
+// 太早点下去只会得到一段空录制（也会被误读成 focus 检测坏了）
+await sleep(3000);
+
+await clickAtPos(btn3Pos);
+await sleep(400);
+
+// 打字前重新聚焦 + 重新取坐标：桌面是活的，靶子可能在录制这几秒里被别的窗口盖住，
+// 按旧坐标点会把字打到别人家里（表现就是 textSource 退回 keymap）
+await focusByTitle('WinMcpRecTargetB');
+const tree4 = await bridge.call(
+  'module',
+  { module: 'desktop', function: 'Get-UiTree', args: { Handle: 0, MaxDepth: 8, MaxNodes: 1200 } },
+  { timeoutMs: 30_000 },
+);
+const box3Fresh = centerOf((tree4.nodes ?? []).find((n) => String(n.name) === 'recordInput'));
+if (box3Fresh !== null && (box3Pos === null || box3Fresh.x !== box3Pos.x || box3Fresh.y !== box3Pos.y)) {
+  log(`  输入框坐标更新：${JSON.stringify(box3Pos)} -> ${JSON.stringify(box3Fresh)}`);
+}
+await clickAtPos(box3Fresh ?? box3Pos);
+// 等一下再打字：门控把"空闲 < 600ms 且不是我方输入"判成用户夺回，
+// 而 click-at.ps1 是外部进程注入的，门控归不到我方账上。
+await sleep(900);
+let typedOk = false;
+for (let attempt = 0; attempt < 2 && !typedOk; attempt += 1) {
+  try {
+    await handlerOf('desktop.input.send')({ action: 'type', text: 'hello' }, ctx('L2'));
+    typedOk = true;
+  } catch (e) {
+    log(`  input.send 失败（第 ${attempt + 1} 次）：${e.toolError?.code ?? e.code}`);
+    await sleep(1200);
+  }
+}
+await sleep(300);
+
+const rec2 = (await rec2Promise).data;
+log(
+  `rec2=${rec2.recordingId} actions=${rec2.actionCount} elapsed=${rec2.elapsedMs} textSource=${rec2.textSource} samples=${rec2.sampleCount} edits=${rec2.editCount}`,
+);
+for (const a of rec2.actions) {
+  log(
+    `  #${a.atMs}ms ${a.kind} win=${a.windowHandle ?? '-'}${a.vk !== undefined ? ` vk=${a.vk}` : ''}${
+      a.text !== undefined ? ` text=${JSON.stringify(a.text)}(${a.textSource ?? '-'})` : ''
+    }${a.windowTitle ? `「${a.windowTitle}」` : ''}`,
+  );
+}
+
+const focusSteps = rec2.actions.filter((a) => a.kind === 'focus');
+check(
+  'RR-12',
+  '录制开头把起始窗口记成显式 focus 步（带句柄与标题）',
+  focusSteps.length >= 1 && focusSteps.every((a) => (a.windowHandle ?? 0) > 0) && String(focusSteps[0]?.windowTitle ?? '').includes('WinMcpRecTargetB'),
+  `focus=${focusSteps.length} titles=${focusSteps.map((a) => a.windowTitle).join(' | ')}`,
+);
+check(
+  'RR-13',
+  '打字内容由焦点文本差分还原（textSource=uia-diff，IME 走同一条路）',
+  rec2.textSource === 'uia-diff' &&
+    rec2.actions.some((a) => a.kind === 'type' && a.text === 'hello' && a.textSource === 'uia-diff'),
+  `textSource=${rec2.textSource} types=${JSON.stringify(rec2.actions.filter((a) => a.kind === 'type').map((a) => a.text))}`,
+);
+
+const dry2 = await handlerOf('desktop.recorder.replay')({ recordingId: rec2.recordingId, dryRun: true }, ctx('L2'));
+check(
+  'RR-14',
+  '重放计划里包含 focus 步且无失败',
+  dry2.data.totals.failed === 0 && dry2.data.totals.focused >= 1,
+  `focused=${dry2.data.totals.focused} failed=${dry2.data.totals.failed} degraded=${dry2.data.totals.degraded}`,
+);
+
+try {
+  t3.kill();
+} catch {
+  /* 已退出 */
+}
 
 await bridge.stop();
 log(`\n录制/重放冒烟结果：${pass}/${pass + fail} 通过`);

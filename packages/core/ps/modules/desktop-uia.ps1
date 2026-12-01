@@ -1445,3 +1445,124 @@ public class WinMcpPointProbe {
         windowTitle  = $windowTitle
     }
 }
+
+# ---------------------------------------------------------------------------
+# Focused element text (CL-026)
+# ---------------------------------------------------------------------------
+# Why this exists: the low-level keyboard hook only sees vkCodes. With an IME
+# active (Chinese/Japanese/Korean) the keys are consumed by the IME and the
+# composition result never reaches the hook -- vkCode is 229 (VK_PACKET) and
+# MapVirtualKey returns nothing usable. Polling the focused element's text and
+# diffing consecutive samples recovers what the user *actually produced*,
+# including IME commits, without touching the hook callback budget.
+function Get-UiFocusedText {
+    param([int]$MaxChars = 4000)
+
+    Initialize-Uia
+    $focused = $null
+    try { $focused = [System.Windows.Automation.AutomationElement]::FocusedElement } catch { $focused = $null }
+    if ($null -eq $focused) { return [ordered]@{ found = $false } }
+
+    $controlType = Get-UiaSafe { $focused.Current.ControlType } $null
+    $role = ConvertTo-UiaRole $controlType
+    $name = [string](Get-UiaSafe { $focused.Current.Name } '')
+    if ($name.Length -gt 120) { $name = $name.Substring(0, 120) + '...' }
+    $automationId = [string](Get-UiaSafe { $focused.Current.AutomationId } '')
+    $isPassword = [bool](Get-UiaSafe { $focused.Current.IsPassword } $false)
+
+    $value = ''
+    $valueSource = 'none'
+    if (-not $isPassword) {
+        $pattern = $null
+        if ($focused.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+            $value = [string](Get-UiaSafe { $pattern.Current.Value } '')
+            $valueSource = 'value'
+        }
+        if ([string]::IsNullOrEmpty($value)) {
+            $pattern = $null
+            if ($focused.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+                # Bounded read: a document control can hold megabytes and this
+                # runs several times per second while recording.
+                $value = [string](Get-UiaSafe { $pattern.DocumentRange.GetText(20000) } '')
+                $valueSource = 'text'
+            }
+        }
+    }
+
+    $valueLength = $value.Length
+    $truncated = $false
+    if ($value.Length -gt $MaxChars) {
+        # Keep the tail: typing appends at the end, so the tail is what changes.
+        $value = $value.Substring($value.Length - $MaxChars)
+        $truncated = $true
+    }
+
+    # Top-level window: the focused element's own handle is usually a child
+    # control. Resolve the root with Win32 GetAncestor -- walking the UIA parent
+    # chain costs ~100ms per cross-process property read, and this runs several
+    # times per second while recording (measured: 3s per call before the fix).
+    if (-not ('WinMcpFocusProbe' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public class WinMcpFocusProbe {
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int maxCount);
+
+    public static long RootOf(long hwnd) {
+        if (hwnd == 0) return 0;
+        IntPtr root = GetAncestor(new IntPtr(hwnd), 2); // GA_ROOT
+        return (root != IntPtr.Zero ? root : new IntPtr(hwnd)).ToInt64();
+    }
+
+    public static string TitleOf(long hwnd) {
+        if (hwnd == 0) return "";
+        StringBuilder sb = new StringBuilder(512);
+        if (GetWindowTextW(new IntPtr(hwnd), sb, 512) > 0) return sb.ToString();
+        return "";
+    }
+}
+'@
+    }
+
+    $windowHandle = [int64](Get-UiaSafe { $focused.Current.NativeWindowHandle } 0)
+    $windowTitle = ''
+    $windowHandle = [int64]([WinMcpFocusProbe]::RootOf($windowHandle))
+    if ($windowHandle -ne 0) { $windowTitle = [string]([WinMcpFocusProbe]::TitleOf($windowHandle)) }
+
+    # 拿不到原生句柄（纯 UIA/无窗口的宿主）才退回沿 UIA 树找 Window 元素
+    if ($windowHandle -eq 0) {
+        $cursor = $focused
+        for ($i = 0; $i -lt 20; $i++) {
+            $parent = Get-UiaSafe { [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($cursor) } $null
+            if ($null -eq $parent) { break }
+            $cursor = $parent
+            $parentType = Get-UiaSafe { $cursor.Current.ControlType } $null
+            $typeName = ''
+            if ($null -ne $parentType) { $typeName = [string]$parentType.ProgrammaticName }
+            if ($typeName -eq 'ControlType.Window') {
+                $handle = [int64](Get-UiaSafe { $cursor.Current.NativeWindowHandle } 0)
+                if ($handle -ne 0) { $windowHandle = $handle }
+                $windowTitle = [string](Get-UiaSafe { $cursor.Current.Name } '')
+                break
+            }
+        }
+    }
+    if ($windowTitle.Length -gt 120) { $windowTitle = $windowTitle.Substring(0, 120) + '...' }
+
+    [ordered]@{
+        found        = $true
+        role         = $role
+        name         = $name
+        automationId = $automationId
+        isPassword   = $isPassword
+        value        = $value
+        valueLength  = $valueLength
+        valueSource  = $valueSource
+        truncated    = $truncated
+        windowHandle = $windowHandle
+        windowTitle  = $windowTitle
+    }
+}

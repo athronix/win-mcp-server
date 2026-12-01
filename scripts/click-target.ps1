@@ -1,15 +1,23 @@
 # 点击靶子：一个带大按钮的窗口，把自己的按钮中心坐标打到 stdout
-param([int]$DurationMs = 8000)
+param([int]$DurationMs = 8000, [string]$Title = 'WinMcpClickTarget', [int]$PosX = -1, [int]$PosY = -1)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'WinMcpClickTarget'
+$form.Text = $Title
 $form.Width = 420
-$form.Height = 240
-$form.StartPosition = 'CenterScreen'
+$form.Height = 320
+if ($PosX -ge 0 -and $PosY -ge 0) {
+    # 第二个窗口要放到不重叠的位置：两个都是 TopMost，重叠时后起来的那个
+    # 永远压在先起来的上面，点第一个窗口的坐标会落到第二个上
+    $form.StartPosition = 'Manual'
+    $form.Left = $PosX
+    $form.Top = $PosY
+} else {
+    $form.StartPosition = 'CenterScreen'
+}
 # 置顶 + 强制前台：冒烟在用户真实桌面上跑，靶子被别的窗口盖住时
 # 模拟点击会落到别人身上，录制出来的语义就全错了
 $form.TopMost = $true
@@ -71,6 +79,17 @@ $button.Left = 100
 $button.Top = 80
 $button.Add_Click({ $script:clicks = $script:clicks + 1; $button.Text = "RecordMe ($($script:clicks))" })
 $form.Controls.Add($button)
+
+# Text box for the typing / IME smoke (CL-026): recording must recover typed text
+# by diffing the focused element's value, not from the keyboard hook.
+$box = New-Object System.Windows.Forms.TextBox
+$box.Name = 'recordInput'
+$box.AccessibleName = 'recordInput'
+$box.Width = 260
+$box.Top = 170
+$box.Left = 70
+$box.Text = ''
+$form.Controls.Add($box)
 
 $script:clicks = 0
 

@@ -23,6 +23,47 @@ public class WinMcpDesktop {
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string className, string windowName);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+
+    /// <summary>
+    /// Force a window to the foreground, working around the foreground lock.
+    ///
+    /// Plain SetForegroundWindow only succeeds for the process that already owns
+    /// the foreground or just received user input; for a background service-like
+    /// process it silently fails. Attaching to the foreground thread's input
+    /// queue makes the call legal.
+    /// </summary>
+    public static bool ForceForeground(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return false;
+        if (GetForegroundWindow() == hWnd) return true;
+        if (IsIconic(hWnd)) { ShowWindow(hWnd, 9); }
+        else { ShowWindow(hWnd, 5); }
+
+        IntPtr fg = GetForegroundWindow();
+        uint fgThread = 0;
+        if (fg != IntPtr.Zero) { int pid; fgThread = (uint)GetWindowThreadProcessId(fg, out pid); }
+        uint selfThread = GetCurrentThreadId();
+        bool attached = false;
+        if (fgThread != 0 && fgThread != selfThread) {
+            attached = AttachThreadInput(selfThread, fgThread, true);
+        }
+        try {
+            SetForegroundWindow(hWnd);
+            if (GetForegroundWindow() != hWnd) {
+                BringWindowToTop(hWnd);
+                SetFocus(hWnd);
+                SetForegroundWindow(hWnd);
+            }
+        } finally {
+            if (attached) { AttachThreadInput(selfThread, fgThread, false); }
+        }
+        return GetForegroundWindow() == hWnd;
+    }
 }
 '@
 }
@@ -118,7 +159,7 @@ function Set-WindowState {
         'minimize' { [void][WinMcpDesktop]::ShowWindow($hWnd, 6) }
         'maximize' { [void][WinMcpDesktop]::ShowWindow($hWnd, 3) }
         'restore' { [void][WinMcpDesktop]::ShowWindow($hWnd, 9) }
-        'activate' { [void][WinMcpDesktop]::SetForegroundWindow($hWnd) }
+        'activate' { [void]([WinMcpDesktop]::ForceForeground($hWnd)) }
         'close' { [void][WinMcpDesktop]::PostMessage($hWnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
         default { throw "UNSUPPORTED_ACTION: $Action (minimize|maximize|restore|activate|close)" }
     }
@@ -131,6 +172,33 @@ function Set-WindowState {
         action  = $Action.ToLowerInvariant()
         visible = [bool][WinMcpDesktop]::IsWindowVisible($hWnd)
         title   = $buffer.ToString()
+    }
+}
+
+# Bring a window to the foreground and *verify* it (replay needs a hard yes/no:
+# typing into the wrong window is worse than failing the step).
+function Focus-Window {
+    param([Parameter(Mandatory)][int64]$Handle)
+
+    $hWnd = [IntPtr]::new($Handle)
+    if (-not [WinMcpDesktop]::IsWindow($hWnd)) { throw "WINDOW_NOT_FOUND: $Handle" }
+
+    $ok = [WinMcpDesktop]::ForceForeground($hWnd)
+    if (-not $ok) {
+        # Second attempt after a short pause: the foreground lock releases when
+        # the previous owner's input queue drains.
+        Start-Sleep -Milliseconds 120
+        $ok = [WinMcpDesktop]::ForceForeground($hWnd)
+    }
+
+    $foreground = [WinMcpDesktop]::GetForegroundWindow().ToInt64()
+    $buffer = New-Object System.Text.StringBuilder 512
+    [void][WinMcpDesktop]::GetWindowText($hWnd, $buffer, 512)
+    [ordered]@{
+        handle     = $Handle
+        focused    = [bool]$ok
+        foreground = $foreground
+        title      = $buffer.ToString()
     }
 }
 

@@ -174,6 +174,26 @@ public class WinMcpRecorder {
         } catch { }
     }
 
+    /// Keyboard events have no coordinates, so the scope is the foreground window.
+    /// The handle+title are also recorded: replay has to re-focus that window
+    /// before sending keys, otherwise a cross-application flow types into
+    /// whatever happens to be in front at replay time.
+    static void DescribeForeground(out long hwnd, out string title) {
+        hwnd = 0;
+        title = "";
+        try {
+            IntPtr raw = GetForegroundWindow();
+            if (raw != IntPtr.Zero) {
+                IntPtr root = GetAncestor(raw, 2); // GA_ROOT
+                hwnd = (root != IntPtr.Zero ? root : raw).ToInt64();
+            }
+            if (hwnd != 0) {
+                System.Text.StringBuilder buffer = new System.Text.StringBuilder(512);
+                if (GetWindowTextW(new IntPtr(hwnd), buffer, 512) > 0) title = buffer.ToString();
+            }
+        } catch { }
+    }
+
     public static IntPtr MouseProc(int nCode, IntPtr wParam, IntPtr lParam) {
         // 必须极致轻量：只解析坐标 + 一次 Win32 取窗口，绝不碰 UIA
         try {
@@ -213,14 +233,17 @@ public class WinMcpRecorder {
                 int msg = wParam.ToInt32();
                 if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
                     REC_KBDLLHOOKSTRUCT data = (REC_KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(REC_KBDLLHOOKSTRUCT));
+                    // vkCode 0 / 231(VK_PACKET) = KEYEVENTF_UNICODE 注入或输入法送来的字符：
+                    // 没有物理按键可言。这类事件本身就是"文本"，由焦点文本采样负责
+                    // 还原，记下来只会变成一堆重放时映射不成按键名的噪音。
+                    if (data.vkCode == 0 || data.vkCode == 231) { return CallNextHookEx(KeyHook, nCode, wParam, lParam); }
                     // 键盘事件没有坐标，用"当前前台窗口"判断作用域
-                    if (HandleFilter > 0) {
-                        long fg = 0;
-                        try { IntPtr raw = GetForegroundWindow(); if (raw != IntPtr.Zero) fg = raw.ToInt64(); } catch { }
-                        if (fg != HandleFilter) {
-                            FilteredOut = FilteredOut + 1;
-                            return CallNextHookEx(KeyHook, nCode, wParam, lParam);
-                        }
+                    long fg = 0;
+                    string fgTitle = "";
+                    DescribeForeground(out fg, out fgTitle);
+                    if (HandleFilter > 0 && fg != HandleFilter) {
+                        FilteredOut = FilteredOut + 1;
+                        return CallNextHookEx(KeyHook, nCode, wParam, lParam);
                     }
                     if (Reserve()) {
                         string charText = "";
@@ -235,7 +258,8 @@ public class WinMcpRecorder {
                         }
                         Write("ACT|{\"atMs\":" + NowMs() + ",\"kind\":\"key\""
                             + ",\"vk\":" + data.vkCode + ",\"shift\":" + (shifted ? "true" : "false")
-                            + ",\"char\":\"" + Esc(charText) + "\"}");
+                            + ",\"char\":\"" + Esc(charText) + "\""
+                            + ",\"windowHandle\":" + fg + ",\"windowTitle\":\"" + Esc(fgTitle) + "\"}");
                     }
                 }
             }
