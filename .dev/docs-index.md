@@ -1,7 +1,9 @@
 # 文档索引
 
-> 文档版本：v0.21.0 · 最后更新：2026-12-01
+> 文档版本：v0.22.0 · 最后更新：2026-12-01
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
+> 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
+> 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
 
 ## Phase 1 调研
 
@@ -9,6 +11,7 @@
 |---|---|---|---|
 | `docs/01-investigation/PROJECT-OVERVIEW.md` | 项目概况、任务理解、变更目标、环境与上游资产 | v0.1.0 | ✅ |
 | `docs/01-investigation/CONTEXT-ANALYSIS-cl002.md` | CL-002 现状、fallback 实测偏差、任务范围、目标 G1–G6、风险 | v0.2.0 | ✅ |
+| `docs/01-investigation/CONTEXT-ANALYSIS-cl029.md` | CL-029 DDD 规范符合性现状：8 项偏差（D1–D8）、目标 G1–G8、执行策略 | v0.22.0 | ✅ |
 
 ## Phase 2 设计
 
@@ -20,12 +23,31 @@
 | `docs/02-design/TECHNICAL-SOLUTION-bridge.md` | 桥协议、Node 接口、失败模型、路径证据贯通（§4.4） | v0.2.0 | ✅ 已基线 |
 | `docs/02-design/TEST-PLAN-cl002.md` | 协议 6 + 桥 10 + 真机 12 + 冒烟 6 | v0.2.0 | ✅ 已基线 |
 
+## Phase 3 实现
+
+> 不单独出实现文档。每个 CL 的实现细节（方案 / 实测 / 缺陷 / 边界）记在
+> `docs/changes/CL-*.md`，代码行为以 `docs/02-design/` 为唯一来源。
+
+| 承载文档 | 范围 |
+|---|---|
+| `docs/changes/CL-003.md` … `CL-029.md` | 23 份实现记录（详见下方 Phase 7 表） |
+
 ## Phase 4 验证
 
 | 文档 | 说明 | 版本 | 状态 |
 |---|---|---|---|
 | `docs/03-verification/TEST-REPORT-v0.1.0.md` | 106 单测 + 12 冒烟结果、覆盖率、缺陷修正、遗留风险 | v0.1.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-cl002.md` | 139 测试 + 6 桥冒烟、bridge 覆盖率 84.4%、4 个缺陷、与 fallback 对比 | v0.2.0 | ✅ |
+| `docs/03-verification/TEST-REPORT-v0.21.0.md` | **当前基线**：31 文件 / 393 测试、5 类 headless 冒烟、5 类 GUI 冒烟、12 项已知缺陷修正、遗留风险 | v0.21.0 | ✅ |
+
+## Phase 5 迭代
+
+> 本项目的"迭代"以 CL 为单位推进：每个 CL 的"踩坑 / 缺陷修正 / 边界"小节即迭代记录。
+> 不存在独立的 ISSUE-ANALYSIS 文档（问题都在 CL 内闭环）。
+
+| 承载文档 | 数量 |
+|---|---|
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 23 份 |
 
 ## Phase 6 配套
 
@@ -34,7 +56,15 @@
 | `docs/04-peripherals/DEPLOYMENT-GUIDE.md` | 安装、stdio/HTTP 接入、策略配置、排障、生产检查清单 | v0.1.0 | ✅ |
 | `docs/04-peripherals/USER-GUIDE.md` | 能力清单、审批交互、风险等级、错误码、隐私与限制 | v0.1.0 | ✅ |
 
-## Phase 7 交付（按 CL）
+## Phase 7 交付
+
+### 版本级
+
+| 文档 | 说明 | 状态 |
+|---|---|---|
+| `docs/05-delivery/RELEASE-v0.22.0.md` | 发版说明：版本矩阵、能力清单（72 项）、质量门禁、升级注意、已知边界 | ✅ |
+
+### CL 级
 
 | 文档 | 说明 | 状态 |
 |---|---|---|
@@ -60,12 +90,16 @@
 | `docs/changes/CL-025.md` | 嵌套 iframe 遮挡传递（按父 session 分组 + hostCoveredAt） | ✅ |
 | `docs/changes/CL-026.md` | 录制窗口切换 + IME 文本差分（focus 步 / uia-diff） | ✅ |
 | `docs/changes/CL-027-028.md` | 上传内容校验（大小/可执行/伪装）+ 下载结果识别（下到登录页） | ✅ |
+| `docs/changes/CL-029.md` | DDD 索引与文档规范化（本 CL，无代码变更） | ✅ |
+
+> CL-001 / CL-002 无独立文件：其内容由 `TEST-REPORT-v0.1.0.md`（底座 106 测试）
+> 与 `TEST-REPORT-cl002.md`（桥 139 测试）承载。
 
 ## 仓库根
 
 | 文档 | 说明 |
 |---|---|
-| `README.md` | 项目定位、快速开始、安全模型、路线图 |
+| `README.md` | 项目定位、快速开始、能力表、安全模型、路线图、文档导航 |
 
 ## 上游参考（仓库外，只读）
 
@@ -82,3 +116,6 @@
 | 2026-11-26 | TECHNICAL-SOLUTION-core.md | 实现回写：`ParsedCommand.dynamicCalls`、`ExecuteFn` 上下文、`verify(entries?)`、consume reason、gateway §3.3.11、3b 命令白名单、gate 步骤 0 |
 | 2026-11-26 | TECHNICAL-SOLUTION-core.md | CL-002：`PolicyRequest.pathEvidence`（命令型参数改用 AST 证据） |
 | 2026-11-26 | 新增 bridge 三份文档 | CL-002：CONTEXT-ANALYSIS / TECHNICAL-SOLUTION-bridge / TEST-PLAN / TEST-REPORT |
+| 2026-12-01 | 新增 `05-delivery/` | CL-029：补 Phase 7 版本级交付物（RELEASE-v0.22.0） |
+| 2026-12-01 | 新增 `TEST-REPORT-v0.21.0.md` | CL-029：补当前质量基线（393 测试 / 5 类 headless + 5 类 GUI 冒烟） |
+| 2026-12-01 | 本文件 | CL-029：补 Phase 3 / Phase 5 映射小节；Phase 7 拆版本级/CL 级；补 CL-001/002 归属说明 |

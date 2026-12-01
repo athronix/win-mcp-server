@@ -2,7 +2,8 @@
 
 Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件。
 
-**当前版本 v0.1.0：共享底座 `@win-mcp/core` 已可用，6 个业务 server 待接入（见路线图）。**
+**当前版本 v0.22.0：6 个业务 server 全部落地，共 72 项能力；底座 `@win-mcp/core` 提供分级 / 审批 / 审计 / 门控。**
+本版为文档规范化版本（运行时代码与 v0.21.0 一致），发版说明见 `docs/05-delivery/RELEASE-v0.22.0.md`。
 
 ## 设计目标
 
@@ -90,6 +91,10 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | `packages/core/src/audit` | HashChain + 脱敏 + 校验 |
 | `packages/core/src/guard` | `expect[]` 断言 + `effect_state` 账本 |
 | `packages/core/src/transport` | `registerTool` 装饰、stdio/HTTP、`/health` |
+| `packages/core/src/desktop` | 桌面门控（三档 + 租约 + 夺回）/ 同意框 / 琥珀指示器 / 控制表 / UIA 事件 / 录制裁剪 |
+| `packages/core/src/plan` | planId 规范化指纹 + 一次性 + TTL + LRU |
+| `packages/core/ps/` | 桥主循环、6 个能力模块、同意框、指示器、UIA 事件代理、录制代理 |
+| `packages/servers/src/` | 6 个 server 的能力层（72 项）+ `shared`（guard / 错误映射 / 桥调用） |
 
 ## 安全模型（不可协商）
 
@@ -127,6 +132,10 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-022 | 跨 frame 遮挡检测（宿主 iframe 被浮层盖住） | ✅ |
 | CL-023 | 操作录制与语义重放（低级钩子 + 异步反查） | ✅ |
 | CL-024 | 嵌套 OOPIF + 浏览器文件上传/下载（B+ 路径策略）+ 录制作用域 | ✅ |
+| CL-025 | 嵌套 iframe 遮挡传递（按父 session 分组 + `hostCoveredAt`） | ✅ |
+| CL-026 | 录制补全：窗口切换 `focus` 步 + IME 组字文本差分 | ✅ |
+| CL-027/028 | 上传内容校验（大小/可执行/伪装）+ 下载结果识别（下到登录页） | ✅ |
+| CL-029 | DDD 索引与文档规范化（6 索引重写 + 基线报告 + 发版说明） | ✅ |
 
 ## 文档
 
@@ -135,10 +144,12 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | `docs/01-investigation/PROJECT-OVERVIEW.md` | 背景、任务理解、验收目标 |
 | `docs/02-design/REQUIREMENT-v0.1.0.md` | FR/NFR 需求基线 |
 | `docs/02-design/TECHNICAL-SOLUTION-core.md` | **代码唯一行为来源**（接口签名/数据模型/实现逻辑） |
-| `docs/02-design/TEST-PLAN-v0.1.0.md` | 用例清单与通过标准 |
-| `docs/03-verification/TEST-REPORT-v0.1.0.md` | 验证结果、覆盖率、遗留风险 |
+| `docs/03-verification/TEST-REPORT-v0.21.0.md` | **当前质量基线**：393 测试 + 10 类冒烟 + 12 条历史缺陷 |
 | `docs/04-peripherals/DEPLOYMENT-GUIDE.md` | 接入配置与排障 |
 | `docs/04-peripherals/USER-GUIDE.md` | 能力清单与审批交互 |
+| `docs/05-delivery/RELEASE-v0.22.0.md` | 版本矩阵、能力清单、门禁结果、升级注意 |
+| `docs/changes/CL-*.md` | 23 份按 CL 的实现记录（方案 / 踩坑 / 边界） |
+| `.dev/project-dir-file-index.md` | 全量文件索引（改动前先查这里） |
 | `skills/<server>/SKILL.md` | 6 个场景手册（能力速查 + SOP + 不要做） |
 | `examples/clients/mcp.json` | 6 server 的客户端接入配置 |
 

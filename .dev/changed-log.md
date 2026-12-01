@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-029 DDD 索引与文档规范化（v0.22.0）
+
+| 项 | 内容 |
+|---|---|
+| 性质 | 纯文档：无运行时行为变更，代码与 v0.21.0 一致 |
+| 动因 | 索引失真：.dev/README 停在 v0.1.0；文件索引漏 servers/src(21)/skills(6)/servers-tests(13)/desktop+plan/4 个靶子脚本；状态文档 Phase 4 写 139（实为 393）、Backlog 有占位行；docs-index 缺 Phase 3/5 映射；根 README 版本行过期 |
+| 产物 | 重写 4 个索引 + 根 README；新增 CONTEXT-ANALYSIS-cl029、TEST-REPORT-v0.21.0、RELEASE-v0.22.0、CL-029 |
+| 关键决策 | Phase 3/5 不另造文档，索引里声明由 23 份 CL 文档承载（避免第二真相源）；索引自检写成可执行命令块，自动化留给 BL-4 |
+| 教训 | 首版索引数字也写错了（26→21 文件、26→23 份记录、治理链 118→112 条），靠逐文件 grep + wc 回头核对才抓出 —— 能机械判的别靠人记 |
+| 验证 | typecheck 0 error；393 tests / 31 files；12/12 + 6/6 + 20/20 + 14/14 + 30/30；verify:docs 45/45 |
+
 ## CL-027 / CL-028 上传内容校验 + 下载结果识别（v0.21.0）
 
 | 项 | 内容 |

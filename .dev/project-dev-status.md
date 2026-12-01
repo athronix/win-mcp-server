@@ -1,18 +1,18 @@
 # 项目开发状态
 
-> 版本：v0.21.0 · 更新：2026-12-01 · 当前 CL：无（CL-027/028 已完成）
+> 版本：v0.22.0 · 更新：2026-12-01 · 当前 CL：无（CL-029 已完成）
 
 ## 总体进度
 
 | 阶段 | 状态 | 说明 |
 |---|---|---|
-| Phase 1 调研 | ✅ | PROJECT-OVERVIEW、CONTEXT-ANALYSIS-cl002 |
+| Phase 1 调研 | ✅ | PROJECT-OVERVIEW、CONTEXT-ANALYSIS-cl002、CONTEXT-ANALYSIS-cl029 |
 | Phase 2 设计 | ✅ | core / bridge 技术方案、两份测试方案 |
-| Phase 3 实现 | ✅ | 底座 10 模块 + 网关 + PS 桥 |
-| Phase 4 验证 | ✅ | 139 测试 + 12 底座冒烟 + 6 桥冒烟 |
-| Phase 5 迭代 | ✅ | CL-001 修 4 缺陷、CL-002 修 4 缺陷 |
-| Phase 6 配套 | ✅ | 部署/用户指南 + README |
-| Phase 7 交付 | ✅ | 索引同步 + 原子提交 |
+| Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（72 项能力） |
+| Phase 4 验证 | ✅ | **393 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
+| Phase 5 迭代 | ✅ | CL-001..CL-029 共 29 个变更，问题均在 CL 内闭环 |
+| Phase 6 配套 | ✅ | 部署/用户指南 + 6 个 Skill + 客户端接入包 |
+| Phase 7 交付 | ✅ | 6 索引同步 + 原子提交 + 版本级发版说明 |
 
 ## 里程碑
 
@@ -45,30 +45,34 @@
 | M24 | 嵌套 iframe 遮挡传递 + hostCoveredAt（CL-025） | ✅ |
 | M25 | 录制窗口切换 + IME 文本差分（CL-026） | ✅ |
 | M26 | 上传内容校验 + 下载结果识别（CL-027/028） | ✅ |
+| M27 | DDD 索引与文档规范化（CL-029） | ✅ |
 
 ## 质量基线（当前）
 
-| 指标 | 值 |
-|---|---|
-| 单元/集成测试 | **393 passed / 31 files / 0 skip** |
-| 底座冒烟 | 12/12 |
-| 桥冒烟 | 6/6 |
-| 类型检查 | 0 error（strict） |
-| 关键 API 文档一致性 | 45/45 |
-| 核心模块覆盖率 | classify 93.5% · policy 96.9% · approval 92.2% · audit 96.8% · bridge 84.4% · guard 92.0% · taskmgr 100% |
+| 指标 | 值 | 门禁命令 |
+|---|---|---|
+| 单元/集成测试 | **393 passed / 31 files / 0 skip** | `npm test` |
+| 底座冒烟 | 12/12 | `npm run smoke` |
+| 桥冒烟 | 6/6 | `npm run smoke:bridge` |
+| CDP 冒烟 | 20/20 | `npm run smoke:cdp` |
+| OOPIF 冒烟 | 14/14 | `npm run smoke:oopif` |
+| 浏览器文件冒烟 | 30/30 | `npm run smoke:browser-fs` |
+| 真机 GUI 冒烟 | desktop 18 / uia-events 12 / recorder 14 / plan 16 / tune 12 | `npm run check:gui` |
+| 类型检查 | 0 error（strict + noUncheckedIndexedAccess） | `npm run typecheck` |
+| 关键 API 文档一致性 | 45/45 | `npm run verify:docs` |
+| 核心模块覆盖率 | classify 93.5% · policy 96.9% · approval 92.2% · audit 96.8% · bridge 84.4% · guard 92.0% · taskmgr 100% | `npx vitest run --coverage` |
+
+> headless 门禁（`npm run check`）= typecheck + 测试 + 5 类 headless 冒烟，任何时刻可跑、结果稳定。
+> 真机 GUI 冒烟不在自动门禁内：会移动鼠标、依赖桌面安静，用户正在操作时结果会漂。
 
 ## Backlog（按优先级）
 
-| CL | 内容 | 优先级 | 依赖 |
+| 项 | 内容 | 优先级 | 类型 |
 |---|---|---|---|
-| — | 计划内 CL 已全部完成 | — | — |
-| — | 计划内 CL 已全部完成 | — | — |
-| — | 计划内 CL 已全部完成 | — | — |
-| CL-006 | `win-resource`（指标 + 清理 + 调优回滚） | P1 | CL-003 |
-| CL-007 | `win-desktop`（UIA + ref + 门控） | P2 | CL-004 |
-| CL-008 | `win-browser`（CDP + 书签自研 + guard） | P2 | — |
-| CL-009 | 6 个 Skill bundle（含"需审批/硬禁"清单） | P2 | CL-003..008 |
-| CL-010 | 客户端接入包（WorkBuddy/Claude Code/Cursor） | P3 | CL-009 |
+| BL-1 | 真机 IME 会话验证（候选窗 / 组字中间态） | P2 | 验证缺口 |
+| BL-2 | 录制回放"删除"语义（当前只重放插入，Backspace 走按键） | P3 | 功能缺口 |
+| BL-3 | 上传不做病毒/内容扫描（只判可执行/过大/格式） | P3 | 明确边界 |
+| BL-4 | 索引自检自动化（文件存在性 / 数字一致性 / 版本一致） | P2 | 工程债 |
 
 ## 已知风险
 
@@ -77,6 +81,9 @@
 | runspace `Stop()` 不打断同步死循环 | 桥可能卡死 | Node 侧超时杀进程兜底（已实现） |
 | 默认路径白名单不含 `D:\Users\**` | 写操作被 `pathAllowlist:miss` 拒绝 | 部署指南 4.1 要求显式加白 |
 | 单进程审批状态 | 多实例不共享凭证 | 设计限定单进程网关 |
-| 执行结果未结构化 | 上层需自行解析文本 | 各 server CL 按 cmdlet 适配 |
 | 错误消息随系统语言 | 文案匹配不可靠 | 只依赖错误码，不匹配文案 |
-| `runAsAdmin` 仅判级 | 尚未真正提权 | CL-004 |
+| `runAsAdmin` 仅判级 | 尚未真正提权 | 需要提权时由用户在外部以管理员启动 |
+| 门控把外部进程注入判成"用户夺回" | 脚本化冒烟/自动化易触发 `USER_CONTROL` | 注入后等 >900ms（`OWN_GRACE_MS`）再发门控能力；或走 `consentSeconds=0` |
+| UIA 读属性遇无响应窗口会挂 | 采样/反查可能卡数百 ms | property 事件只读 eventArgs；采样串行且跳过重叠 tick |
+| 遮挡只判宿主 iframe 矩形中心 | 部分遮挡（只露 1px）不报 | 已知边界，文档化在 CL-025 |
+| 索引数字靠人工维护 | 易失真（本 CL 的动因） | BL-4：加自动化索引自检 |
