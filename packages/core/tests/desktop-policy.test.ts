@@ -11,6 +11,7 @@ describe('桌面控制门控表', () => {
   it('D-01 直接输入类归为 direct', () => {
     expect(controlClassOf('desktop.ui.act', { action: 'click' })).toBe('direct');
     expect(controlClassOf('desktop.ui.batch')).toBe('direct');
+    expect(controlClassOf('desktop.recorder.replay')).toBe('direct');
     expect(controlClassOf('desktop.input.send', { action: 'type' })).toBe('direct');
   });
 
@@ -19,6 +20,8 @@ describe('桌面控制门控表', () => {
     expect(controlClassOf('desktop.ui.wait')).toBe('other');
     expect(controlClassOf('desktop.ui.watch')).toBe('other');
     expect(controlClassOf('desktop.ui.events')).toBe('other');
+    expect(controlClassOf('desktop.recorder.capture')).toBe('other');
+    expect(controlClassOf('desktop.recorder.list')).toBe('other');
     expect(controlClassOf('desktop.window.list')).toBe('other');
     expect(controlClassOf('desktop.input.send', { action: 'move' })).toBe('other');
   });

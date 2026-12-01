@@ -23,8 +23,19 @@ export interface UiaEvent {
   role: string;
   name: string;
   automationId: string;
-  /** `structure:ChildAdded` / `structure:ChildRemoved` / `focus` 等 */
+  /** `structure:ChildAdded` / `structure:ChildRemoved` / `focus` / `property:Value` 等 */
   changeType: string;
+  /** 属性事件的**新值**（`property:*` 才有意义），其余为空 */
+  value: string;
+  /**
+   * 该事件没有元素语义（property 事件恒为 true）。
+   *
+   * 原因：property 回调线程不是消息泵线程，对它读 `element.Current.*` 遇到
+   * 无响应窗口会永久挂住整条派发线程。所以 property 只带 changeType + value，
+   * 没有 windowHandle/role/name —— 这也意味着 handle / roles / textContains
+   * 过滤对它不生效，要筛只能用 `valueContains`。
+   */
+  noElement?: boolean;
 }
 
 export interface UiaEventBatch {
@@ -68,10 +79,22 @@ export interface CollectUiaEventsOptions {
   roles?: readonly string[];
   /** 名称必须包含该子串（不区分大小写） */
   textContains?: string;
+  /**
+   * 属性值必须包含该子串（不区分大小写）。
+   *
+   * 这是筛选 property 事件的唯一手段：那类事件没有 name 可过滤。
+   * 例：等进度条时传 `valueContains: "%"` 或 `"100"`。
+   */
+  valueContains?: string;
   /** 最多回传条数，默认 200 */
   maxEvents?: number;
-  /** 订阅哪些事件源，默认两种都订 */
-  events?: readonly ('structure' | 'focus')[];
+  /**
+   * 订阅哪些事件源，默认 structure + focus。
+   *
+   * `property` 是唯一能可靠捕获"进度条走到 100%"/"按钮从禁用变可用"的方式——
+   * 这些变化不产生结构事件。代价是回调量大，建议配合 `roles` / `textContains` 收窄。
+   */
+  events?: readonly ('structure' | 'focus' | 'property')[];
   command?: string;
   scriptPath?: string;
   spawnImpl?: UiaEventSpawn;
@@ -94,6 +117,8 @@ function parseEventLine(line: string): UiaEvent | null {
       name: String(parsed['name'] ?? ''),
       automationId: String(parsed['automationId'] ?? ''),
       changeType: String(parsed['changeType'] ?? 'unknown'),
+      value: String(parsed['value'] ?? ''),
+      ...(parsed['noElement'] === true ? { noElement: true } : {}),
     };
   } catch {
     return null;
@@ -115,6 +140,7 @@ export async function collectUiaEvents(options: CollectUiaEventsOptions = {}): P
   const roles = [...(options.roles ?? [])];
   const events = [...(options.events ?? ['structure', 'focus'])];
 
+  const valueContains = (options.valueContains ?? '').toLowerCase();
   const scriptPath = options.scriptPath ?? defaultScriptPath();
   const command = options.command ?? 'pwsh';
   const spawnImpl = options.spawnImpl ?? (nodeSpawn as unknown as UiaEventSpawn);
@@ -217,7 +243,10 @@ export async function collectUiaEvents(options: CollectUiaEventsOptions = {}): P
         }
         if (line.startsWith('EVT|')) {
           const parsed = parseEventLine(line);
-          if (parsed !== null) collected.push(parsed);
+          if (parsed === null) continue;
+          // property 事件没有 name 可过滤，只能按 value 筛
+          if (valueContains.length > 0 && !parsed.value.toLowerCase().includes(valueContains)) continue;
+          collected.push(parsed);
           continue;
         }
         if (line.startsWith('DONE|')) {

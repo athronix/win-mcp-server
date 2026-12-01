@@ -76,7 +76,8 @@ $script:ModuleWhitelist = @{
         'Start-UiWatch',
         'Get-UiWatchStatus',
         'Stop-UiWatch',
-        'Get-UiWatchList'
+        'Get-UiWatchList',
+        'Resolve-UiElementAtPoint'
     )
     'browser' = @(
         'Get-BrowserProfiles',

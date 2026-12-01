@@ -25,6 +25,7 @@ const PAGE = `<!doctype html><html><body>
 <h1>Host page</h1>
 <button id=outer>Outer button</button>
 <iframe id=f src="http://localhost:PORT/inner"></iframe>
+<div id=veil style="position:absolute;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,.3);display:none;z-index:99"></div>
 </body></html>`;
 const INNER = `<!doctype html><html><body>
 <button id=inner>Inside cross-site frame</button>
@@ -118,6 +119,56 @@ check('OP-09', '导航后旧 ref → STALE_REF', staleCode === 'STALE_REF', stal
 
 const afterNav = await page.snapshot({ maxNodes: 400 });
 check('OP-10', '导航后 OOPIF 重新附着', afterNav.oopifFrames === 1, `oopif=${afterNav.oopifFrames} nodes=${afterNav.nodeCount}`);
+
+// ---------- CL-022：父文档浮层盖住 iframe ----------
+// iframe 内部的 elementFromPoint 看不到这层浮层，必须靠宿主检测
+await page.evaluate("document.getElementById('veil').style.display='block'");
+await new Promise((r) => setTimeout(r, 150));
+const coveredSnap = await page.snapshot({ maxNodes: 400 });
+const coveredInner = coveredSnap.nodes.find((n) => n.name.includes('Inside cross-site'));
+check(
+  'OF-11',
+  '宿主被浮层盖住时，iframe 内节点标 hostCovered',
+  coveredInner?.hostCovered === true && String(coveredInner?.hostCoveredBy ?? '').includes('veil'),
+  `covered=${String(coveredInner?.hostCovered)} by=${String(coveredInner?.hostCoveredBy)}`,
+);
+
+let hostDenied = '';
+try {
+  await page.act(coveredInner.ref, 'click');
+} catch (e) {
+  hostDenied = e.code;
+}
+check('OF-12', '遮挡时 act 返回 OCCLUDED（不再"点成功但没反应"）', hostDenied === 'OCCLUDED', hostDenied);
+
+let forceBypassed = '';
+if (coveredInner !== undefined) {
+  try {
+    const forced = await page.act(coveredInner.ref, 'click', { force: true });
+    forceBypassed = String(forced['via']);
+  } catch (e) {
+    forceBypassed = `${e.code}: ${e.message.slice(0, 60)}`;
+  }
+}
+check('OF-13', 'force=true 可显式跳过宿主遮挡检查', forceBypassed.length > 0 && !forceBypassed.includes('OCCLUDED'), forceBypassed);
+
+await page.evaluate("document.getElementById('veil').style.display='none'");
+await new Promise((r) => setTimeout(r, 150));
+const clearSnap = await page.snapshot({ maxNodes: 400 });
+const clearInner = clearSnap.nodes.find((n) => n.name.includes('Inside cross-site'));
+let clearedOk = false;
+try {
+  await page.act(clearInner.ref, 'click');
+  clearedOk = true;
+} catch {
+  clearedOk = false;
+}
+check(
+  'OF-14',
+  '移除浮层后恢复正常（且节点不再带 hostCovered）',
+  clearedOk && clearInner?.hostCovered === undefined,
+  `hostCovered=${String(clearInner?.hostCovered)}`,
+);
 
 log(`\nOOPIF 冒烟结果：${pass}/${pass + fail} 通过`);
 client.close();

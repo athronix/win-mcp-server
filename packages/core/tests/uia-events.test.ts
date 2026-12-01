@@ -57,7 +57,7 @@ describe('UIA 事件采集', () => {
     const batch = await collectUiaEvents({ durationMs: 3000, spawnImpl: spawn as never });
     expect(batch.subscriptions).toEqual(['structure', 'focus']);
     expect(batch.events).toHaveLength(2);
-    expect(batch.events[1]).toMatchObject({ role: 'text', name: '确定', automationId: 'okBtn', atMs: 340 });
+    expect(batch.events[1]).toMatchObject({ role: 'text', name: '确定', automationId: 'okBtn', atMs: 340, value: '' });
     expect(batch).toMatchObject({ hits: 7, pushed: 2, suppressed: 5, elapsedMs: 3001 });
     expect(batch.truncated).toBe(false);
   });
@@ -141,5 +141,39 @@ describe('UIA 事件采集', () => {
     const batch = await collectUiaEvents({ durationMs: 500, maxEvents: 3, spawnImpl: spawn as never });
     expect(batch.events).toHaveLength(3);
     expect(batch.truncated).toBe(true);
+  });
+});
+
+describe('属性事件（property）', () => {
+  it('U-08 property:* 行带新值，且与结构事件混在同一个列表里', async () => {
+    const spawn = spawnOf(
+      fakeProcess([
+        'READY|structure,property\n',
+        'EVT|{"atMs":100,"windowHandle":7,"windowTitle":"下载","role":"progressbar","name":"进度","automationId":"","changeType":"property:Value","value":"42"}\n',
+        'EVT|{"atMs":260,"windowHandle":7,"windowTitle":"下载","role":"progressbar","name":"进度","automationId":"","changeType":"property:Value","value":"100"}\n',
+        'EVT|{"atMs":300,"windowHandle":7,"windowTitle":"下载","role":"text","name":"完成","automationId":"","changeType":"structure:ChildAdded","value":""}\n',
+        'DONE|{"hits":3,"pushed":3,"suppressed":0,"errors":0,"elapsedMs":400}\n',
+      ]),
+    );
+
+    const batch = await collectUiaEvents({ durationMs: 500, events: ['structure', 'property'], spawnImpl: spawn as never });
+    expect(batch.subscriptions).toContain('property');
+    expect(batch.events.map((item) => item.changeType)).toEqual([
+      'property:Value',
+      'property:Value',
+      'structure:ChildAdded',
+    ]);
+    expect(batch.events[0]).toMatchObject({ role: 'progressbar', value: '42' });
+    expect(batch.events[1]?.value).toBe('100');
+    expect(batch.events[2]?.value).toBe('');
+  });
+
+  it('U-09 events 参数把 property 传进命令行', async () => {
+    const spawn = spawnOf(
+      fakeProcess(['READY|property\n', 'DONE|{"hits":0,"pushed":0,"suppressed":0,"errors":0,"elapsedMs":1}\n']),
+    );
+    await collectUiaEvents({ durationMs: 300, events: ['property'], spawnImpl: spawn as never });
+    const args = (spawn.mock.calls[0] as unknown as [string, string[]])[1];
+    expect(args[args.indexOf('-Events') + 1]).toBe('property');
   });
 });

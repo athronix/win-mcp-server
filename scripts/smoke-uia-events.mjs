@@ -88,6 +88,45 @@ check(
 const bogus = await collectUiaEvents({ durationMs: 2500, handle: 999_999, maxEvents: 30, events: ['structure'] });
 check('EV-08', 'handle 指向不存在窗口时返回空（过滤真的生效）', bogus.events.length === 0, `count=${bogus.events.length} hits=${bogus.hits}`);
 
+// ---------- property 事件：进度条/标签的值变化 ----------
+// 这是等"进度到 100%"唯一的可靠手段——这类变化不产生结构事件。
+killNotepad();
+// 用 valueContains 筛掉全桌面噪音（企业微信/时钟一直在变），只看靶子进度
+const propCollect = collectUiaEvents({ durationMs: 8000, events: ['property'], maxEvents: 200, valueContains: 'progress' });
+await sleep(2400);
+const valueTarget = spawn(
+  'pwsh',
+  [
+    '-NoProfile',
+    '-STA',
+    '-File',
+    'D:/Users/towyq/Documents/Projects/win-mcp-servers/scripts/value-target.ps1',
+    '-DurationMs',
+    '4500',
+  ],
+  { stdio: ['ignore', 'pipe', 'ignore'] },
+);
+await new Promise((resolve) => valueTarget.on('exit', resolve));
+const propBatch = await propCollect;
+
+const propEvents = propBatch.events.filter((e) => e.changeType.startsWith('property:'));
+const withValue = propEvents.filter((e) => e.value.length > 0);
+check('EV-10', 'property 事件源订阅成功', propBatch.subscriptions.includes('property'), propBatch.subscriptions.join(','));
+check(
+  'EV-11',
+  '捕获到属性变化且带新值（等进度的关键）',
+  propEvents.length > 0 && withValue.length > 0,
+  `property=${propEvents.length} withValue=${withValue.length} kinds=${[...new Set(propEvents.map((e) => e.changeType))].slice(0, 4).join(',')}`,
+);
+
+const progressValues = propEvents.filter((e) => /progress:\s*\d+/i.test(e.value) || /progress:\s*\d+/i.test(e.name));
+check(
+  'EV-12',
+  '真实进度值变化被逐个捕获（轮询必漏的那类）',
+  progressValues.length >= 2,
+  progressValues.slice(0, 3).map((e) => `${e.changeType}=${e.value || e.name}`).join(' | ') || 'none',
+);
+
 // ---------- 不可用路径 ----------
 const broken = await collectUiaEvents({ durationMs: 500, scriptPath: 'D:/definitely-not-here.ps1' });
 check(

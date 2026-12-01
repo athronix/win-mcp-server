@@ -34,6 +34,11 @@ const CONTROL_TABLE: Record<string, TableEntry> = {
   'desktop.ui.watch': 'other',
   // 只订阅事件，不注入任何输入
   'desktop.ui.events': 'other',
+  // 录制只监听（装钩子 but 不注入），不需要抢控制权；
+  // 重放是真的注入键鼠，必须走门控
+  'desktop.recorder.capture': 'other',
+  'desktop.recorder.replay': 'direct',
+  'desktop.recorder.list': 'other',
   'desktop.control.state': 'other',
   'desktop.control.policy': 'other',
   'desktop.window.control': {

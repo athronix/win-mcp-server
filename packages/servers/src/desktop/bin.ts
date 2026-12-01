@@ -2,7 +2,7 @@
 import { runServer } from '../shared/runner.js';
 import { desktopCapabilities } from './capabilities.js';
 
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 
 const INSTRUCTIONS = [
   'win-mcp-desktop：桌面操作（截图 / 窗口 / 剪贴板 / UIA 语义树 / 受控键鼠 / 桌面门控）。',
@@ -19,7 +19,10 @@ const INSTRUCTIONS = [
   'desktop.ui.watch 的 handle=-1 表示整个桌面，扫描量远大于单窗口；能拿到具体窗口句柄就别用 -1。',
   '本 server 的等待是"按需重查"而非事件推送（.NET UIA 事件在本机不回调，已实测），但语义等效且不会卡死。',
   '多步操作用 desktop.ui.batch（≤20 步，act/input/wait/snapshot，stopOnError 默认 true）：不是事务，已完成步骤不回滚。',
-  '要看"这段时间界面发生了什么"用 desktop.ui.events（真实 UIA 事件，结构+焦点）：它能抓到存活几百毫秒的 toast/提示条，轮询会漏。代价是约 2 秒子进程启动开销，durationMs 别低于 1 秒。只等某个条件成立仍用 watch/wait。',
+  '要看"这段时间界面发生了什么"用 desktop.ui.events（真实 UIA 事件，结构+焦点+property）：它能抓到存活几百毫秒的 toast/提示条，轮询会漏。代价是约 2 秒子进程启动开销，durationMs 别低于 1 秒。只等某个条件成立仍用 watch/wait。',
+  '等"进度条到 100%"这类必须用 desktop.ui.events 的 events:["property"]——进度变化不产生结构事件，纯结构订阅看不到。property 回调量大，建议配合 roles 或 textContains 收窄。',
+  '要复刻一套重复操作（填表、批处理）用 desktop.recorder.capture 录制 → desktop.recorder.replay 重放。重放按 (automationId 或 role+name) 在当前 UI 里找元素，所以窗口位置变了也能对上；先 dryRun=true 看计划能不能全对上。',
+  '录制默认不记输入字符（captureText=false）；开启后屏幕上所有键盘输入含密码都会进结果，必须事先征得用户同意。录制结果只在内存，60 分钟不用就过期。',
   '截屏返回 PNG 文件路径（在 %TEMP% 下），不是 base64。',
 ].join('');
 

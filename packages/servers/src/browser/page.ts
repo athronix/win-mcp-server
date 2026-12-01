@@ -26,6 +26,15 @@ export interface CdpNode {
    * 只在合并了 OOPIF 的快照里出现；跨 frame 的 depth 不成树，按本字段分组看。
    */
   frame?: string;
+  /**
+   * 该元素所在的 iframe 在**父文档里**被别的元素盖住了。
+   *
+   * 只在被遮挡时出现（否则省略，省体积）。iframe 内部的 elementFromPoint
+   * 看不到父文档的浮层，所以必须靠这个字段提示"点了不会有反应"。
+   */
+  hostCovered?: boolean;
+  /** 盖住 iframe 的那个元素，如 `div#modal-mask` */
+  hostCoveredBy?: string;
 }
 
 /** 一个 OOPIF（跨站 iframe）的执行上下文 */
@@ -323,6 +332,73 @@ const ACT_SCRIPT = (index: number, action: string, text: string, force: boolean)
 })()
 `;
 
+/**
+ * 跨 frame 遮挡探测。
+ *
+ * 为什么必须单独做：`elementFromPoint` 只在**元素所属文档**内判定。
+ * iframe 内的按钮在自己的文档里没被遮挡，但主文档的浮层盖在整个 iframe 上时，
+ * iframe 内的检查会通过 —— 点击"成功"，页面却没反应。
+ *
+ * 这里在主文档里对每个 iframe 的中心点做命中检测，结果按 src 关联到 OOPIF。
+ */
+const FRAME_HOST_SCRIPT = `
+(() => {
+  const frames = Array.from(document.querySelectorAll('iframe'));
+  return frames.map((frame, index) => {
+    const rect = frame.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const info = {
+      index,
+      src: frame.getAttribute('src') || '',
+      // 规范化成绝对 URL：OOPIF 的 url 是绝对的，直接比 src 属性会比不出来
+      resolvedSrc: (() => {
+        try { return new URL(frame.getAttribute('src') || 'about:blank', location.href).href; } catch (e) { return ''; }
+      })(),
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height,
+      inViewport:
+        rect.width > 0 &&
+        rect.height > 0 &&
+        cx >= 0 &&
+        cy >= 0 &&
+        cx <= window.innerWidth &&
+        cy <= window.innerHeight,
+      covered: false,
+      coveredBy: null,
+    };
+    if (!info.inViewport) return info;
+    try {
+      const hit = document.elementFromPoint(cx, cy);
+      const self = hit === frame || (hit !== null && frame.contains(hit));
+      info.covered = !self;
+      if (!self && hit !== null) {
+        const cls = hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ')[0] : '';
+        info.coveredBy = hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + cls;
+      }
+    } catch (e) {
+      info.covered = false;
+    }
+    return info;
+  });
+})()
+`;
+
+interface FrameHostInfo {
+  index: number;
+  src: string;
+  resolvedSrc: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  inViewport: boolean;
+  covered: boolean;
+  coveredBy: string | null;
+}
+
 const EXPECT_SCRIPT = (conditions: { index: number; condition: Omit<ExpectCondition, 'ref'> }[]): string => `
 (() => {
   const refs = window.__wmcRefs;
@@ -484,6 +560,74 @@ export class PageController {
     }
   }
 
+  /**
+   * 探测每个 OOPIF 在主文档里的宿主 iframe 是否被遮挡。
+   *
+   * 关联方式：iframe 的规范化 src 与 OOPIF 的 url 比对（同 src 多个时按顺序分配，
+   * 用过的不再复用）。比不出来就不放进结果——无法判定时不该阻断动作。
+   */
+  async #frameHostStates(): Promise<Map<string, FrameHostInfo>> {
+    const result = new Map<string, FrameHostInfo>();
+    if (this.#frameSessions.size === 0) return result;
+
+    let hosts: FrameHostInfo[] = [];
+    try {
+      const raw = await this.evaluateIn<FrameHostInfo[]>(this.#sessionId, FRAME_HOST_SCRIPT, 8_000);
+      hosts = Array.isArray(raw) ? raw : [];
+    } catch {
+      return result;
+    }
+
+    // OOPIF 刚附着时 targetInfo.url 常常是空串（实测），先补一次 URL，
+    // 否则 src 匹配永远对不上，遮挡检测形同虚设。
+    if ([...this.#frameSessions.values()].some((frame) => frame.url === '')) {
+      try {
+        const listed = await this.#client.send<{
+          targetInfos?: { type?: string; targetId?: string; url?: string }[];
+        }>('Target.getTargets', {});
+        for (const info of listed.targetInfos ?? []) {
+          if (info.type !== 'iframe') continue;
+          const frame = this.#frameSessions.get(info.targetId ?? '');
+          if (frame !== undefined && frame.url === '' && (info.url ?? '').length > 0) {
+            frame.url = String(info.url);
+          }
+        }
+      } catch {
+        // 补不到就靠下面的顺序兜底
+      }
+    }
+
+    const used = new Set<number>();
+    const unresolved: typeof hosts = [];
+    for (const frame of this.#frameSessions.values()) {
+      let hit = frame.url === '' ? undefined : hosts.find((item) => !used.has(item.index) && item.resolvedSrc === frame.url);
+      if (hit === undefined && frame.url !== '') {
+        // OOPIF 的 url 可能带额外参数，退一步做前缀匹配
+        hit = hosts.find((item) => !used.has(item.index) && item.resolvedSrc.startsWith(frame.url));
+      }
+      if (hit === undefined) {
+        unresolved.push(...hosts.filter((item) => !used.has(item.index) && !unresolved.includes(item)));
+        continue;
+      }
+      used.add(hit.index);
+      result.set(frame.frameId, hit);
+    }
+
+    // 顺序兜底：URL 完全对不上时按 DOM 顺序分配剩余 iframe。
+    // 单页面单跨域 iframe（最常见）下这个兜底就是准确的。
+    if (unresolved.length > 0) {
+      for (const frame of this.#frameSessions.values()) {
+        if (result.has(frame.frameId)) continue;
+        const candidate = hosts.find((item) => !used.has(item.index));
+        if (candidate === undefined) break;
+        used.add(candidate.index);
+        result.set(frame.frameId, candidate);
+      }
+    }
+
+    return result;
+  }
+
   get sessionId(): string {
     return this.#sessionId;
   }
@@ -575,9 +719,11 @@ export class PageController {
     };
 
     const main = await readFrame(this.#sessionId);
+    // 父文档里 iframe 是否被浮层盖住 —— iframe 自己看不到这件事
+    const hostStates = await this.#frameHostStates();
 
     // 跨站 iframe：各自在独立 session 里跑同一脚本，然后按顺序拼成一份全局编号
-    const frameSnapshots: { frame: string; sessionId: string; raw: RawSnapshot }[] = [];
+    const frameSnapshots: { frame: string; frameId: string; sessionId: string; raw: RawSnapshot }[] = [];
     let oopifFailed = 0;
     for (const frame of this.#frameSessions.values()) {
       if (frame.snapshotFailed) {
@@ -586,7 +732,7 @@ export class PageController {
       }
       try {
         const raw = await readFrame(frame.sessionId);
-        frameSnapshots.push({ frame: frame.frameId.slice(0, 8), sessionId: frame.sessionId, raw });
+        frameSnapshots.push({ frame: frame.frameId.slice(0, 8), frameId: frame.frameId, sessionId: frame.sessionId, raw });
       } catch {
         // 渲染进程崩溃 / frame 已销毁：标记后不再重试，避免每次快照都白等
         frame.snapshotFailed = true;
@@ -602,18 +748,27 @@ export class PageController {
     const nodes: SnapshotResult['nodes'] = [];
     let truncated = main.truncated;
 
-    const merge = (raw: RawSnapshot, sessionId: string, frame: string): void => {
+    const merge = (raw: RawSnapshot, sessionId: string, frame: string, hostFrameId: string): void => {
+      const host = hostFrameId === '' ? undefined : hostStates.get(hostFrameId);
       for (const node of raw.nodes) {
         // 全局序号必须由合并顺序决定，不能用各 frame 自己的 ref
         const globalIndex = nodes.length;
         refMap.set(globalIndex, { sessionId, localIndex: node.ref, frame });
-        nodes.push({ ...node, ref: formatBrowserRef(snapshotId, globalIndex), frame });
+        nodes.push({
+          ...node,
+          ref: formatBrowserRef(snapshotId, globalIndex),
+          frame,
+          // 只在真被遮挡时才加这两个字段，避免每条节点都背两个假值
+          ...(host?.covered === true
+            ? { hostCovered: true, hostCoveredBy: host.coveredBy ?? '未知元素' }
+            : {}),
+        });
       }
       if (raw.truncated) truncated = true;
     };
 
-    merge(main, this.#sessionId, '');
-    for (const item of frameSnapshots) merge(item.raw, item.sessionId, item.frame);
+    merge(main, this.#sessionId, '', '');
+    for (const item of frameSnapshots) merge(item.raw, item.sessionId, item.frame, item.frameId);
     this.#refMap = refMap;
 
     // 同源 iframe 由脚本内联展开（blockedFrames=0）；跨域的那部分现在由 OOPIF 接管，
@@ -696,6 +851,25 @@ export class PageController {
     }
 
     const target = locate(parsed.index, ref);
+
+    // 跨 frame 遮挡：iframe 内部的 elementFromPoint 看不到父文档的浮层，
+    // 所以必须在父文档里对 iframe 宿主做一次命中检测，否则会"点成功但没反应"。
+    const needsPhysicalCheck =
+      action === 'click' || action === 'setValue' || action === 'selectOption' || action === 'submit';
+    if (target.frame !== '' && needsPhysicalCheck && options.force !== true) {
+      const frameEntry = [...this.#frameSessions.values()].find((item) => item.frameId.slice(0, 8) === target.frame);
+      if (frameEntry !== undefined) {
+        const hosts = await this.#frameHostStates();
+        const host = hosts.get(frameEntry.frameId);
+        if (host?.covered === true) {
+          throw new CdpError(
+            'OCCLUDED',
+            `元素所在的跨站 iframe 被父文档的 ${host.coveredBy ?? '未知元素'} 遮挡，点击不会到达；` +
+              '请先关闭浮层，或用 force=true 明确承担点空的风险',
+          );
+        }
+      }
+    }
 
     const resolved = await this.evaluateIn<{ ok: boolean; reason?: string; tag?: string; text?: string }>(
       target.sessionId,
@@ -917,7 +1091,7 @@ export class PageController {
           frameId,
           // OOPIF 的真实父 frame 需要 Target 的父子关系，这里退化为"属于主文档"
           parentId: tree.frameTree.frame.id,
-          url: session?.url ?? info.url ?? '',
+          url: session !== undefined && session.url !== '' ? session.url : (info.url ?? ''),
           name: info.title ?? '',
           sameOrigin: false,
           oopif: session !== undefined,

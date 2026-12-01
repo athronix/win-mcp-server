@@ -6,6 +6,8 @@ import {
   createSpawnConsentRunner,
   createSpawnIndicator,
   collectUiaEvents,
+  captureRecording,
+  RecordingStore,
   remoteErrorToToolError,
   type CapabilitySpec,
   type PowerShellBridge,
@@ -59,6 +61,9 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       process.stderr.write(`[win-desktop][control] ${event} ${JSON.stringify(detail)}\n`);
     },
   });
+
+  // 录制结果存在内存里：录制可能含敏感输入，落盘会把"临时录制"变成"永久留存"
+  const recordings = new RecordingStore();
 
   return [
     {
@@ -491,6 +496,9 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '250ms 轮询会直接漏掉，事件能抓到；也能看到变化顺序，用来排查"点了为什么没反应"。' +
         '事件来自独立 STA 进程的 Application.Run() 消息泵（桥的 MTA 线程拿不到回调，已实测），' +
         '因此有约 2 秒启动开销：durationMs 低于 1 秒基本全是启动成本。' +
+        'events 可含 property（值/名称/启用/可见性变化），这是等"进度条到 100%"的唯一可靠方式。' +
+        '**注意 property 事件没有元素语义**（noElement=true，窗口/角色/名称都是空）：那类回调线程读元素属性会永久挂住，' +
+        '所以只报 changeType + value；筛选它只能用 valueContains，roles/textContains/handle 对其无效。' +
         '同一 (窗口,角色,名称,变化类型) 120ms 内只报一次，suppressed 给出被节流的数量。',
       risk: 'L0',
       idempotent: true,
@@ -499,9 +507,20 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         durationMs: z.number().int().min(100).max(30000).optional().describe('观察时长，默认 3000'),
         handle: z.number().int().optional().describe('只看这个窗口内的事件；省略或 0 = 全桌面'),
         roles: z.array(z.string()).max(20).optional().describe('只要这些角色，如 ["window","text"]'),
-        textContains: z.string().optional().describe('名称必须包含该子串（不区分大小写）'),
+        textContains: z.string().optional().describe('名称必须包含该子串（不区分大小写）；对 property 事件无效'),
+        valueContains: z
+          .string()
+          .optional()
+          .describe('属性值必须包含该子串（不区分大小写）。筛选 property 事件只能用这个（它们没有 name）'),
         maxEvents: z.number().int().min(1).max(500).optional().describe('最多条数，默认 200'),
-        events: z.array(z.enum(['structure', 'focus'])).max(2).optional().describe('订阅哪些事件源，默认两者'),
+        events: z
+          .array(z.enum(['structure', 'focus', 'property']))
+          .max(3)
+          .optional()
+          .describe(
+            '订阅哪些事件源，默认 structure+focus。property = 值/名称/启用状态/可见性变化，' +
+              '是捕获"进度到 100%"的唯一可靠手段（这类变化不产生结构事件）',
+          ),
       },
       async handler(params) {
         const durationMs = num(params.durationMs, 3000);
@@ -510,8 +529,11 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
           handle: num(params.handle, 0),
           ...(Array.isArray(params.roles) ? { roles: params.roles as string[] } : {}),
           ...(typeof params.textContains === 'string' ? { textContains: params.textContains } : {}),
+          ...(typeof params.valueContains === 'string' ? { valueContains: params.valueContains } : {}),
           maxEvents: num(params.maxEvents, 200),
-          ...(Array.isArray(params.events) ? { events: params.events as ('structure' | 'focus')[] } : {}),
+          ...(Array.isArray(params.events)
+            ? { events: params.events as ('structure' | 'focus' | 'property')[] }
+            : {}),
         });
 
         if (batch.unavailableReason !== undefined) {
@@ -595,6 +617,244 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       },
     },
     {
+      id: 'desktop.recorder.capture',
+      name: '录制用户操作',
+      description:
+        '用低级鼠标/键盘钩子录制一段真实操作，返回可重放的动作序列（L2 需审批）。' +
+        '每个点击都会反查出命中的 UIA 元素（role/name/automationId/所属窗口），所以重放是按语义而不是按像素。' +
+        'captureText=false（默认）时不记录输入内容，只记"发生了输入"；开启后屏幕上所有键盘输入（含密码）都会进入结果，必须先告知用户。' +
+        '钩子进程只记坐标（回调必须微秒级返回），语义反查在本进程异步完成，因此不影响你的输入手感。',
+      risk: 'L2',
+      destructive: true,
+      timeoutMs: 90_000,
+      inputSchema: {
+        durationMs: z.number().int().min(500).max(60000).optional().describe('录制时长，默认 10000'),
+        captureText: z.boolean().optional().describe('是否记录输入的字符（默认 false；开启有隐私风险）'),
+        captureKeyboard: z.boolean().optional().describe('是否录键盘（默认 true；只要鼠标可设 false）'),
+        maxActions: z.number().int().min(1).max(1000).optional().describe('最多动作数，默认 500'),
+      },
+      async handler(params) {
+        const outcome = await gate.run(
+          'desktop.recorder.capture',
+          { durationMs: num(params.durationMs, 10_000) },
+          async () => {
+            const result = await captureRecording({
+              durationMs: num(params.durationMs, 10_000),
+              captureText: params.captureText === true,
+              captureKeyboard: params.captureKeyboard !== false,
+              maxActions: num(params.maxActions, 500),
+              // 钩子只给坐标，语义在这里补（bridge 往返 ~400ms，异步不影响输入）
+              resolveTarget: async (x, y) => {
+                try {
+                  const probe = await call<{
+                    found?: boolean;
+                    role?: string;
+                    name?: string;
+                    automationId?: string;
+                  }>('Resolve-UiElementAtPoint', { X: x, Y: y }, 15_000);
+                  if (probe.found !== true) return null;
+                  return {
+                    role: String(probe.role ?? ''),
+                    name: String(probe.name ?? ''),
+                    automationId: String(probe.automationId ?? ''),
+                  };
+                } catch {
+                  return null;
+                }
+              },
+            });
+
+            if (result.unavailableReason !== undefined) {
+              throw new ToolFailure('PROVIDER_UNAVAILABLE', result.unavailableReason);
+            }
+
+            recordings.add(result);
+            return {
+              recordingId: result.recordingId,
+              actionCount: result.actionCount,
+              elapsedMs: result.elapsedMs,
+              captureText: result.captureText,
+              installed: result.installed,
+              resolveCalls: result.resolveCalls,
+              resolveAvgMs: result.resolveAvgMs,
+              actions: result.actions,
+              nextStep: `用 desktop.recorder.replay { recordingId: "${result.recordingId}", dryRun: true } 先看重放计划`,
+            };
+          },
+        );
+
+        const data = outcome.result as { captureText: boolean; recordingId: string };
+        return {
+          data: { ...data, control: outcome.probe },
+          ...(data.captureText
+            ? { warnings: ['本次录制记录了键盘输入内容（含可能的密码），结果只存在内存中，不要导出到不安全的位置'] }
+            : {}),
+        };
+      },
+    },
+    {
+      id: 'desktop.recorder.list',
+      name: '录制列表',
+      description: '列出内存中的录制结果（id/动作数/时长/是否含文本），只读 L0。录制 60 分钟未使用会过期。',
+      risk: 'L0',
+      idempotent: true,
+      inputSchema: {},
+      async handler() {
+        return { data: { items: recordings.list() } };
+      },
+    },
+    {
+      id: 'desktop.recorder.replay',
+      name: '重放录制',
+      description:
+        '按语义重放一次录制（L2 需审批）。每个点击先按 (窗口, automationId 或 role+name) 在当前 UI 里找元素，' +
+        '找到就用 UIA 动作点（与录制时的窗口位置无关）；找不到才退回按坐标点击，并在结果里标 degraded。' +
+        '建议先 dryRun=true 看计划：它会告诉你每一步能不能对上，不会真的操作。' +
+        '不是事务：中途失败不会回滚已执行的步骤。',
+      risk: 'L2',
+      destructive: true,
+      timeoutMs: 180_000,
+      inputSchema: {
+        recordingId: z.string().min(8).describe('desktop.recorder.capture 返回的 id'),
+        dryRun: z.boolean().optional().describe('只生成计划不执行，默认 false'),
+        stopOnError: z.boolean().optional().describe('首步失败即停，默认 true'),
+      },
+      async handler(params) {
+        const record = recordings.get(str(params.recordingId));
+        if (record === null) {
+          throw new ToolFailure('BACKUP_NOT_FOUND', `录制 ${str(params.recordingId)} 不存在或已过期`);
+        }
+        const dryRun = params.dryRun === true;
+        const stopOnError = params.stopOnError !== false;
+
+        return gate.run('desktop.recorder.replay', { recordingId: record.recordingId, steps: record.actionCount }, async () => {
+          const results: Record<string, unknown>[] = [];
+          let failed = 0;
+          let stopped = false;
+          let lastResolvedRef: string | null = null;
+
+          // 把录制的 (role,name,automationId) 映射到当前 UI 的 ref
+          const locateTarget = async (
+            target: { role: string; name: string; automationId: string },
+            windowHandle?: number,
+          ): Promise<{ ref: string; via: string } | null> => {
+            const tree = await call<{ nodes: { ref: string; role: string; name: string; automationId: string }[] }>(
+              'Get-UiTree',
+              {
+                Handle: windowHandle !== undefined && windowHandle > 0 ? windowHandle : 0,
+                MaxDepth: 10,
+                MaxNodes: 1200,
+              },
+              30_000,
+            );
+            const nodes = Array.isArray(tree.nodes) ? tree.nodes : [];
+
+            // 精确度从高到低：automationId > role+name > name 包含
+            if (target.automationId.length > 0) {
+              const byId = nodes.find((node) => node.automationId === target.automationId);
+              if (byId !== undefined) return { ref: byId.ref, via: 'automationId' };
+            }
+            const byName = nodes.find((node) => node.role === target.role && node.name === target.name);
+            if (byName !== undefined) return { ref: byName.ref, via: 'role+name' };
+            if (target.name.length > 2) {
+              const byContains = nodes.find((node) => node.name.includes(target.name));
+              if (byContains !== undefined) return { ref: byContains.ref, via: 'name-contains' };
+            }
+            return null;
+          };
+
+          for (let index = 0; index < record.actions.length; index += 1) {
+            const action = record.actions[index]!;
+            try {
+              if (action.kind === 'click') {
+                if (action.target !== null && action.target !== undefined) {
+                  const hit = await locateTarget(action.target, action.windowHandle);
+                  if (hit !== null) {
+                    if (!dryRun) {
+                      await call('Invoke-UiAction', { Ref: hit.ref, Action: action.button === 'right' ? 'rightClick' : 'click' });
+                    }
+                    lastResolvedRef = hit.ref;
+                    results.push({ index, kind: 'click', ok: true, via: hit.via, ref: hit.ref });
+                    continue;
+                  }
+                }
+                // 语义定位失败：退回坐标（换个窗口位置就会点错，所以标 degraded）
+                if (action.x === undefined || action.y === undefined) {
+                  throw new ToolFailure('STALE_REF', '该步既定位不到元素也没有坐标，无法重放');
+                }
+                if (!dryRun) {
+                  await call('Send-UiInput', { Action: 'click', X: action.x, Y: action.y, Chord: '', Text: '', ToX: -1, ToY: -1 });
+                }
+                results.push({ index, kind: 'click', ok: true, via: 'coordinate', degraded: true, x: action.x, y: action.y });
+                continue;
+              }
+
+              if (action.kind === 'type') {
+                if (!dryRun) {
+                  await call('Send-UiInput', { Action: 'type', Text: action.text ?? '', X: -1, Y: -1, Chord: '', ToX: -1, ToY: -1 }, 60_000);
+                }
+                results.push({ index, kind: 'type', ok: true, length: (action.text ?? '').length });
+                continue;
+              }
+
+              if (action.kind === 'wheel') {
+                if (!dryRun) {
+                  await call('Send-UiInput', {
+                    Action: 'scroll',
+                    X: action.x ?? -1,
+                    Y: action.y ?? -1,
+                    Chord: '',
+                    Text: String(action.delta ?? 0),
+                    ToX: -1,
+                    ToY: -1,
+                  });
+                }
+                results.push({ index, kind: 'wheel', ok: true, delta: action.delta ?? 0 });
+                continue;
+              }
+
+              // key：只有能映射成 chord 的才重放
+              const chord = action.vk !== undefined ? VK_CHORDS[action.vk] : undefined;
+              if (chord === undefined) {
+                results.push({ index, kind: 'key', ok: true, skipped: true, reason: 'vk 无对应按键名，已跳过' });
+                continue;
+              }
+              if (!dryRun) {
+                await call('Send-UiInput', { Action: 'press', Chord: chord, Text: '', X: -1, Y: -1, ToX: -1, ToY: -1 });
+              }
+              results.push({ index, kind: 'key', ok: true, chord });
+            } catch (error) {
+              const mapped = toToolError(error);
+              failed += 1;
+              results.push({ index, kind: action.kind, ok: false, code: mapped.code, message: mapped.message.slice(0, 240) });
+              if (stopOnError) {
+                stopped = true;
+                break;
+              }
+            }
+          }
+
+          const degraded = results.filter((item) => item['degraded'] === true).length;
+          return {
+            totals: { total: record.actions.length, executed: results.length, failed, stopped, degraded, dryRun },
+            results,
+            lastRef: lastResolvedRef,
+          };
+        }).then((outcome) => {
+          const totals = outcome.result.totals;
+          return {
+            data: { ...outcome.result, control: outcome.probe },
+            effectState: totals.dryRun === true ? ('committed' as const) : totals.failed === 0 ? ('committed' as const) : ('unknown' as const),
+            ...(totals.dryRun === true
+              ? { warnings: ['dryRun：只生成计划，未执行任何操作'] }
+              : totals.degraded > 0
+                ? { warnings: [`${totals.degraded} 步只能按坐标点击（元素没对上），换个窗口位置就会点错`] }
+                : {}),
+          };
+        });
+      },
+    },
+    {
       id: 'desktop.control.state',
       name: '桌面控制状态',
       description:
@@ -627,3 +887,29 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
     },
   ];
 }
+
+/**
+ * 常见非字符键的 vkCode -> chord 名。
+ *
+ * 只覆盖重放里真正需要的几个：字母数字由 type 动作承担，这里处理控制键。
+ * 没列出的 vk 在重放时会被跳过并在结果里说明，而不是猜一个按键发出去。
+ */
+const VK_CHORDS: Record<number, string> = {
+  13: 'Enter',
+  9: 'Tab',
+  27: 'Escape',
+  8: 'Backspace',
+  46: 'Delete',
+  32: 'Space',
+  37: 'Left',
+  38: 'Up',
+  39: 'Right',
+  40: 'Down',
+  36: 'Home',
+  35: 'End',
+  33: 'PageUp',
+  34: 'PageDown',
+  17: 'Ctrl',
+  16: 'Shift',
+  18: 'Alt',
+};

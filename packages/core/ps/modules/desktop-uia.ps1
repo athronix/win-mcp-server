@@ -101,6 +101,8 @@ function Initialize-Uia {
     if ($script:UiaReady) { return }
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
+    # AutomationElement.FromPoint 的入参是 System.Windows.Point，它在 WindowsBase 里
+    Add-Type -AssemblyName WindowsBase
     $script:UiaReady = $true
 }
 
@@ -1369,4 +1371,77 @@ function Get-UiWatchList {
         })
     }
     [ordered]@{ items = @($items.ToArray()); count = $items.Count }
+}
+
+# ---------------------------------------------------------------------------
+# CL-023: 坐标 -> 元素语义（录制时按点击位置反查）
+# ---------------------------------------------------------------------------
+# 单独抽成函数的原因：UIA 的 FromPoint 单次要 100ms 级（跨进程 COM），
+# 绝不能放进低级钩子的回调里。录制的钩子进程只记坐标，由这里异步补语义。
+function Resolve-UiElementAtPoint {
+    param([int]$X, [int]$Y)
+
+    Initialize-Uia
+    $point = New-Object System.Windows.Point($X, $Y)
+    $element = [System.Windows.Automation.AutomationElement]::FromPoint($point)
+    if ($null -eq $element) {
+        return [ordered]@{ found = $false; x = $X; y = $Y }
+    }
+
+    $controlType = Get-UiaSafe { $element.Current.ControlType } $null
+    $name = [string](Get-UiaSafe { $element.Current.Name } '')
+    if ($name.Length -gt 120) { $name = $name.Substring(0, 120) + '...' }
+    $automationId = [string](Get-UiaSafe { $element.Current.AutomationId } '')
+    $className = [string](Get-UiaSafe { $element.Current.ClassName } '')
+    $handle = [int64](Get-UiaSafe { $element.Current.NativeWindowHandle } 0)
+
+    # 顶层窗口用 Win32 取（比沿 UIA 树向上快一个量级）
+    if (-not ('WinMcpPointProbe' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public struct PROBE_POINT { public int X; public int Y; }
+
+public class WinMcpPointProbe {
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(PROBE_POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int maxCount);
+
+    public static long RootWindowAt(int x, int y) {
+        PROBE_POINT p = new PROBE_POINT();
+        p.X = x;
+        p.Y = y;
+        IntPtr raw = WindowFromPoint(p);
+        if (raw == IntPtr.Zero) return 0;
+        IntPtr root = GetAncestor(raw, 2);
+        return (root != IntPtr.Zero ? root : raw).ToInt64();
+    }
+
+    public static string TitleOf(long hwnd) {
+        if (hwnd == 0) return "";
+        StringBuilder sb = new StringBuilder(512);
+        if (GetWindowTextW(new IntPtr(hwnd), sb, 512) > 0) return sb.ToString();
+        return "";
+    }
+}
+'@
+    }
+
+    $windowHandle = [int64]([WinMcpPointProbe]::RootWindowAt($X, $Y))
+    if ($windowHandle -eq 0) { $windowHandle = $handle }
+    $windowTitle = [string]([WinMcpPointProbe]::TitleOf($windowHandle))
+
+    [ordered]@{
+        found        = $true
+        x            = $X
+        y            = $Y
+        role         = (ConvertTo-UiaRole $controlType)
+        name         = $name
+        automationId = $automationId
+        className    = $className
+        windowHandle = $windowHandle
+        windowTitle  = $windowTitle
+    }
 }
