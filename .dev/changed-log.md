@@ -2,6 +2,39 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-021 UIA 属性事件（v0.17.0）
+
+| 项 | 内容 |
+|---|---|
+| 能力扩展 | `desktop.ui.events` 的 `events` 增加 `property` |
+| 订阅属性 | Value / RangeValue / Name / IsEnabled / IsOffscreen / ToggleState（6 个） |
+| 关键设计 | 属性名归一化（`AutomationElementIdentifiers.NameProperty` → `Name`）；property 走**独立快速路径**（不读 sender 属性，见下） |
+| 关键约束 | property 回调线程不是消息泵线程，读 `element.Current.*` 会永久挂住整条派发线程 → 只报 changeType+value，无元素语义，筛选用 `valueContains` |
+| 踩坑 | 脚本侧直接调 `AddAutomationPropertyChangedEventHandler` 传数组不会展开 params → 订阅成功但永不触发（改到 C# 内调用） |
+| 验证 | smoke:uia-events 12/12（progress 10→20→30 逐个捕获，property=17） |
+
+## CL-022 跨 frame 遮挡检测（v0.17.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增字段 | 快照节点 `hostCovered` / `hostCoveredBy`；`OCCLUDED` 覆盖跨 frame 场景 |
+| 关键设计 | 父文档对 iframe 中心点做 `elementFromPoint`；只在物理点击类动作时检查 |
+| 修复缺陷 | `targetInfo.url` 常为空导致 src 匹配永远失败 → `Target.getTargets` 回填 + 顺序兜底 |
+| 边界 | 只查宿主整体遮挡与中心点；嵌套多层只看第一层 |
+| 验证 | smoke:oopif OF-11~14 |
+
+## CL-023 操作录制与语义重放（v0.17.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增能力 | `desktop.recorder.capture`(L2) / `replay`(L2) / `list`(L0)；desktop 域共 17 个 |
+| 新模块 | core `desktop/recorder.ts`、ps `uia-record-agent.ps1`、`desktop-uia.ps1` 增 `Resolve-UiElementAtPoint` |
+| 关键设计 | 钩子回调只做 Win32（<1ms），元素语义由 Node 侧异步反查（129ms 平均，不影响输入） |
+| 踩坑 | 回调里直接 FromPoint 要 100ms+ 且丢事件；C# 后台线程不可行（`System.Threading.Thread` CS0234，`lock` 缺 Monitor） |
+| 隐私 | 默认不记字符；结果只在内存、60 分钟过期；按 captureText 带 warning |
+| 重放 | 定位优先级 automationId > role+name > name 包含 > 坐标兜底（标 degraded） |
+| 验证 | 329→342 测试；smoke:recorder 11/11（录制 2 次 → 重放 2 次 → 应用侧计数 4） |
+
 ## CL-019 跨站 iframe（OOPIF）（v0.16.0）
 
 | 项 | 内容 |

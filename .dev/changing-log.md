@@ -15,15 +15,18 @@
 | 调优快照 + 一键回滚（含服务项） | agentic-workstation-optimizer | CL-014 / CL-016 |
 | 服务端等待（UIA / CDP） | agent-desktop `wait` | CL-015 |
 | 跨请求 watch | agent-desktop | CL-017 |
-| 遮挡检查 / 批量动作 / 同源 iframe | agent-browser / FlaUI-MCP / BrowserSkill | CL-018 |
+| 遮挡检查（元素级 + 跨 frame） | agent-browser | CL-018 / CL-022 |
+| 批量动作 / 同源 iframe | FlaUI-MCP / BrowserSkill | CL-018 |
 | 跨站 iframe（OOPIF） | playwright-mcp / chrome-devtools-mcp | CL-019 |
-| UIA 原生事件 | 无参考（生态里都用轮询） | CL-020 |
+| UIA 原生事件（结构 / 焦点 / 属性） | 无参考（生态里都用轮询） | CL-020 / CL-021 |
+| 操作录制与语义重放 | 无参考 | CL-023 |
 
 ## 仍待补（需要时再做）
 
 | 项 | 说明 |
 |---|---|
-| UIA PropertyChanged | 只订了结构/焦点；等"进度到 100%"需订 `ValuePattern.ValueProperty` |
-| 录制回放 | 事件 + 元素快照关联、生成可重放脚本，另一个量级 |
-| 浏览器文件上传/下载 | CDP 侧未做，`browser.cdp.eval` 可绕过但定级 L3 |
-| OOPIF 嵌套层级 | `Target.getTargets` 不返回父子关系，`frames()` 里 OOPIF 的 parentId 记为主文档 |
+| 录制含窗口切换 | 现在只记点击/按键，跨应用流程要先手动置前 |
+| IME 组字录制 | `MapVirtualKey` 拿不到中文输入法的字 |
+| PropertyChanged 自定义属性 | 只订了 6 个常用属性 |
+| 浏览器文件上传/下载 | CDP 侧未做 |
+| OOPIF 嵌套层级 | `Target.getTargets` 不返回父子关系 |

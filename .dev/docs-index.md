@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.16.0 · 最后更新：2026-12-01
+> 文档版本：v0.17.0 · 最后更新：2026-12-01
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 
 ## Phase 1 调研
@@ -53,6 +53,9 @@
 | `docs/changes/CL-018.md` | 遮挡检查 / 批量动作 / 同源 iframe（含查证表） | ✅ |
 | `docs/changes/CL-019.md` | 跨站 iframe（OOPIF）三个实测结论 + 边界 | ✅ |
 | `docs/changes/CL-020.md` | UIA 原生事件（含 CL-017 更正） | ✅ |
+| `docs/changes/CL-021.md` | UIA 属性事件 | ✅ |
+| `docs/changes/CL-022.md` | 跨 frame 遮挡检测 | ✅ |
+| `docs/changes/CL-023.md` | 操作录制与语义重放 | ✅ |
 
 ## 仓库根
 
