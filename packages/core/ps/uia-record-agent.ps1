@@ -33,7 +33,8 @@ param(
     [int]$DurationMs = 10000,
     [int]$CaptureText = 0,
     [int]$MaxActions = 500,
-    [int]$CaptureKeyboard = 1
+    [int]$CaptureKeyboard = 1,
+    [int64]$Handle = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -105,6 +106,8 @@ public class WinMcpRecorder {
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
     public static extern uint MapVirtualKey(uint uCode, uint uMapType);
     [DllImport("user32.dll")]
     public static extern IntPtr WindowFromPoint(REC_POINT point);
@@ -121,6 +124,11 @@ public class WinMcpRecorder {
     public static bool CaptureText = false;
     public static bool KeyboardEnabled = true;
     public static int MaxActions = 500;
+    // 只录这个窗口内的输入；0 = 全桌面。
+    // 没有它，录制会把用户同时在做的事（别的窗口的点击/打字）一并录进去，
+    // 重放时会重演这些无关操作 —— 既是噪音也是风险。
+    public static long HandleFilter = 0;
+    public static int FilteredOut = 0;
     public static int Emitted = 0;
     public static int Dropped = 0;
     public static DateTime Start = DateTime.UtcNow;
@@ -177,6 +185,12 @@ public class WinMcpRecorder {
                         long hwnd;
                         string title;
                         DescribeWindow(data.pt.X, data.pt.Y, out hwnd, out title);
+                        // 设了 Handle 就只录该窗口；用户的无关点击不该进录制结果
+                        if (HandleFilter > 0 && hwnd != HandleFilter) {
+                            FilteredOut = FilteredOut + 1;
+                            Emitted = Emitted - 1;
+                            return CallNextHookEx(MouseHook, nCode, wParam, lParam);
+                        }
                         string kind = msg == WM_MOUSEWHEEL ? "wheel" : "click";
                         string button = msg == WM_RBUTTONDOWN ? "right" : "left";
                         int delta = msg == WM_MOUSEWHEEL ? (short)((data.mouseData >> 16) & 0xFFFF) : 0;
@@ -199,6 +213,15 @@ public class WinMcpRecorder {
                 int msg = wParam.ToInt32();
                 if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
                     REC_KBDLLHOOKSTRUCT data = (REC_KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(REC_KBDLLHOOKSTRUCT));
+                    // 键盘事件没有坐标，用"当前前台窗口"判断作用域
+                    if (HandleFilter > 0) {
+                        long fg = 0;
+                        try { IntPtr raw = GetForegroundWindow(); if (raw != IntPtr.Zero) fg = raw.ToInt64(); } catch { }
+                        if (fg != HandleFilter) {
+                            FilteredOut = FilteredOut + 1;
+                            return CallNextHookEx(KeyHook, nCode, wParam, lParam);
+                        }
+                    }
                     if (Reserve()) {
                         string charText = "";
                         bool shifted = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
@@ -247,6 +270,7 @@ public class RecorderContext : ApplicationContext { }
 [WinMcpRecorder]::CaptureText = $captureTextEnabled
 [WinMcpRecorder]::KeyboardEnabled = $captureKeyboardEnabled
 [WinMcpRecorder]::MaxActions = $MaxActions
+[WinMcpRecorder]::HandleFilter = if ($Handle -gt 0) { $Handle } else { 0 }
 
 $context = New-Object RecorderContext
 $installState = [WinMcpRecorder]::Install()
@@ -273,6 +297,7 @@ try {
 
 $doneLine = 'DONE|{"actions":' + [WinMcpRecorder]::Emitted +
     ',"dropped":' + [WinMcpRecorder]::Dropped +
+    ',"filteredOut":' + [WinMcpRecorder]::FilteredOut +
     ',"elapsedMs":' + [WinMcpRecorder]::NowMs() +
     ',"captureText":' + $(if ($captureTextEnabled) { 'true' } else { 'false' }) +
 

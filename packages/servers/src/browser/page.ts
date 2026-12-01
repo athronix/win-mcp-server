@@ -46,6 +46,14 @@ export interface FrameSessionInfo {
   url: string;
   /** 是否成功在快照中合并过（失败过就不再尝试，避免每次快照都等超时） */
   snapshotFailed: boolean;
+  /**
+   * 这个 OOPIF 是挂在哪个 session 下的（主文档 session 或另一个 OOPIF 的 session）。
+   *
+   * Chromium 的 `Target.attachedToTarget` 回调第二个参数就是"事件来源 session"，
+   * 它天然编码了父子关系 —— 之前直接把它当"必须等于主 session"的过滤条件用，
+   * 结果嵌套 iframe（跨站里再套跨站）的第二层永远收不到。
+   */
+  parentSessionId: string;
 }
 
 export interface SnapshotResult {
@@ -491,8 +499,9 @@ export class PageController {
    */
   async #enableOopifAutoAttach(): Promise<void> {
     this.#client.on('Target.attachedToTarget', (params, fromSessionId) => {
-      // 只接管本 page 的子 target，别的 tab 的 iframe 与我们无关
-      if (fromSessionId !== this.#sessionId) return;
+      // 只接管"本 page 的子树"：主 session，或已经认识的某个 OOPIF session。
+      // 别的 tab 的 iframe 与我们无关。
+      if (fromSessionId !== this.#sessionId && !this.#isFrameSession(fromSessionId ?? '')) return;
       const info = (params['targetInfo'] ?? {}) as Record<string, unknown>;
       if (info['type'] !== 'iframe') return;
       const frameId = String(info['targetId'] ?? info['id'] ?? '');
@@ -503,18 +512,39 @@ export class PageController {
         sessionId,
         url: String(info['url'] ?? ''),
         snapshotFailed: false,
+        parentSessionId: fromSessionId ?? this.#sessionId,
       });
       this.#oopifAttached += 1;
+
+      // 关键：autoAttach 只对"直接子 target"生效。不在新 session 上再开一次，
+      // 跨站 iframe 里再套跨站 iframe 时第三层永远收不到。
+      void this.#client
+        .send(
+          'Target.setAutoAttach',
+          { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+          { sessionId, timeoutMs: 8_000 },
+        )
+        .catch(() => undefined);
     });
 
-    this.#client.on('Target.detachedFromTarget', (params, fromSessionId) => {
-      if (fromSessionId !== this.#sessionId) return;
+    this.#client.on('Target.detachedFromTarget', (params) => {
       const sessionId = String(params['sessionId'] ?? '');
-      for (const [frameId, frame] of this.#frameSessions) {
-        if (frame.sessionId === sessionId) {
+      // 连同以它作为父的整棵子树一起摘掉（父 frame 没了，子 frame 也不存在）
+      const doomed = [sessionId];
+      for (let guard = 0; guard < 8; guard += 1) {
+        let grew = false;
+        for (const frame of this.#frameSessions.values()) {
+          if (doomed.includes(frame.parentSessionId) && !doomed.includes(frame.sessionId)) {
+            doomed.push(frame.sessionId);
+            grew = true;
+          }
+        }
+        if (!grew) break;
+      }
+      for (const [frameId, frame] of [...this.#frameSessions]) {
+        if (doomed.includes(frame.sessionId)) {
           this.#frameSessions.delete(frameId);
           this.#oopifDetached += 1;
-          break;
         }
       }
     });
@@ -528,6 +558,14 @@ export class PageController {
     } catch {
       // 老版本 / 受限环境不支持就算了：退化成"只操作主文档 + 跨域计数披露"
     }
+  }
+
+  #isFrameSession(sessionId: string): boolean {
+    if (sessionId === '') return false;
+    for (const frame of this.#frameSessions.values()) {
+      if (frame.sessionId === sessionId) return true;
+    }
+    return false;
   }
 
   /**
@@ -927,6 +965,78 @@ export class PageController {
   }
 
   /**
+   * 往 file input 塞本地文件（CL-024）。
+   *
+   * 走 `DOM.setFileInputFiles` + objectId：`Runtime.evaluate` 用 `returnByValue:false`
+   * 拿到元素的 objectId，再交给 DOM 域。这样跨 frame（OOPIF）也能用——
+   * objectId 属于对应 session 的 JS 上下文。
+   *
+   * 路径策略（存在性/绝对路径/是否越界）由调用方在进这里之前校验完；
+   * 这里只负责"塞进去并回读确认"。
+   */
+  async upload(
+    ref: string,
+    files: readonly string[],
+  ): Promise<{ ref: string; frame: string; count: number; names: string[] }> {
+    const parsed = parseBrowserRef(ref);
+    if (parsed === null) {
+      throw new CdpError('INVALID_PARAMS', `ref 必须形如 @b3:e12（收到 '${ref}'）`);
+    }
+    if (parsed.snapshotId !== this.#snapshotSeq) {
+      throw new CdpError(
+        'STALE_REF',
+        `ref ${ref} 属于快照 b${parsed.snapshotId}，当前是 b${this.#snapshotSeq}；请重新快照`,
+      );
+    }
+    const target = this.#refMap.get(parsed.index);
+    if (target === undefined) {
+      throw new CdpError('STALE_REF', `${ref} 在当前快照里没有对应元素，请重新快照`);
+    }
+    if (files.length === 0) {
+      throw new CdpError('INVALID_PARAMS', 'files 不能为空');
+    }
+
+    await this.#client.send('DOM.enable', {}, { sessionId: target.sessionId, timeoutMs: 10_000 });
+
+    const handle = await this.#client.send<{ result?: { objectId?: string; description?: string } }>(
+      'Runtime.evaluate',
+      { expression: `window.__wmcRefs[${target.localIndex}]`, returnByValue: false },
+      { sessionId: target.sessionId, timeoutMs: 15_000 },
+    );
+    const objectId = handle.result?.objectId;
+    if (objectId === undefined) {
+      throw new CdpError('STALE_REF', `${ref} 已不是可访问的对象（可能已从 DOM 移除），请重新快照`);
+    }
+
+    try {
+      await this.#client.send(
+        'DOM.setFileInputFiles',
+        { files: [...files], objectId },
+        { sessionId: target.sessionId, timeoutMs: 30_000 },
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // CDP 自己会拒非 file input（实测：Node is not a file input element）
+      if (message.includes('not a file input')) {
+        throw new CdpError('INVALID_PARAMS', `${ref} 不是 file input 元素，无法设置文件`);
+      }
+      throw error;
+    }
+
+    // 回读：setFileInputFiles 成功不代表页面真的认了（被 onchange 重置等）
+    const check = await this.evaluateIn<{ count: number; names: string[] }>(
+      target.sessionId,
+      `(() => {
+        const el = window.__wmcRefs[${target.localIndex}];
+        if (!el || !el.files) return { count: 0, names: [] };
+        return { count: el.files.length, names: Array.from(el.files).map((f) => f.name) };
+      })()`,
+    );
+
+    return { ref, frame: target.frame, count: check.count, names: Array.isArray(check.names) ? check.names : [] };
+  }
+
+  /**
    * 等待页面条件（服务端阻塞，最多 timeoutMs）。
    *
    * 与调用方自己轮询快照的区别：一次调用完成等待，不用每次把整棵语义树传一遍。
@@ -1087,10 +1197,20 @@ export class PageController {
         const frameId = info.targetId ?? '';
         if (frameId === '' || known.has(frameId)) continue;
         const session = this.#frameSessions.get(frameId);
+        // 父 frame 由"事件来源 session"反查：主 session → 主文档 frame；
+        // 某个 OOPIF session → 那个 OOPIF 的 frameId。嵌套层级因此才是真的。
+        let parentId = tree.frameTree.frame.id;
+        if (session !== undefined && session.parentSessionId !== this.#sessionId) {
+          for (const parent of this.#frameSessions.values()) {
+            if (parent.sessionId === session.parentSessionId) {
+              parentId = parent.frameId;
+              break;
+            }
+          }
+        }
         collected.push({
           frameId,
-          // OOPIF 的真实父 frame 需要 Target 的父子关系，这里退化为"属于主文档"
-          parentId: tree.frameTree.frame.id,
+          parentId,
           url: session !== undefined && session.url !== '' ? session.url : (info.url ?? ''),
           name: info.title ?? '',
           sameOrigin: false,

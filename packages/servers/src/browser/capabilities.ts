@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ToolFailure, type CapabilitySpec, type PowerShellBridge } from '@win-mcp/core';
 import { CdpError } from './cdp.js';
 import { guard, toToolError } from '../shared/errors.js';
+import { defaultDownloadDir, evaluateUploadPaths, isInsideDefaults, normalize } from './fs.js';
 import { CdpRuntime } from './runtime.js';
 
 function str(value: unknown, fallback = ''): string {
@@ -391,6 +392,151 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
           },
           effectState: failedCount === 0 ? 'committed' : 'unknown',
           ...(failedCount > 0 ? { warnings: ['批量中有失败步骤，效果可能部分生效（effectState=unknown），不要盲目整体重放'] } : {}),
+        };
+      },
+    },
+    {
+      id: 'browser.cdp.upload',
+      name: '上传文件到 file input',
+      description:
+        '把本地文件塞进页面上的 `<input type=file>`（L2 需审批）。ref 必须来自当前快照，且指向 file input 本身。' +
+        '允许任意绝对路径，但**默认目录之外**（用户目录 / 临时目录）需要 `allowOutsideDefault: true` 显式确认——' +
+        '这是为了防止模型自作主张读用户没提到的位置，不是沙箱。' +
+        '设置成功后会回读 `input.files` 确认，被页面 onchange 清空的情况会如实反映。',
+      risk: 'L2',
+      destructive: true,
+      timeoutMs: 60_000,
+      inputSchema: {
+        ref: z.string().describe('file input 的 ref（@b<snapshot>:e<N>）'),
+        files: z.array(z.string().min(1)).min(1).max(10).describe('绝对路径列表（支持 multiple 的 input）'),
+        allowOutsideDefault: z
+          .boolean()
+          .optional()
+          .describe('允许上传默认目录（用户目录/临时目录）之外的文件；默认 false'),
+      },
+      async handler(params) {
+        const files = Array.isArray(params.files) ? (params.files as string[]) : [];
+        const checked = evaluateUploadPaths(files, { allowOutsideDefault: params.allowOutsideDefault === true });
+        if (!checked.ok) {
+          throw new ToolFailure(checked.code, checked.message);
+        }
+
+        const page = await guard(cdp.ensure());
+        const result = await guard(page.upload(str(params.ref), checked.files.map((item) => item.path)));
+
+        if (result.count !== checked.files.length) {
+          return {
+            data: { ...result, requested: checked.files },
+            effectState: 'unknown' as const,
+            warnings: [
+              `设置后回读只看到 ${result.count}/${checked.files.length} 个文件——页面可能重置了 input，先 snapshot 确认状态`,
+            ],
+          };
+        }
+
+        return {
+          data: { ...result, requested: checked.files },
+          effectState: 'committed' as const,
+        };
+      },
+    },
+    {
+      id: 'browser.cdp.download',
+      name: '触发并等待下载',
+      description:
+        '点击页面元素（或导航到下载地址）并等待下载完成（L2 需审批）。' +
+        '默认落到 `%LOCALAPPDATA%\\win-mcp\\downloads`；传 downloadPath 可改，但默认目录之外需要 `allowOutsideDefault: true`。' +
+        '超时不等于失败：返回 timedOut=true 与已收到字节数，文件可能还在下载。' +
+        '`started=false` 表示这段时间内根本没有产生下载（多半是点错了元素）。',
+      risk: 'L2',
+      destructive: true,
+      timeoutMs: 660_000,
+      inputSchema: {
+        ref: z.string().optional().describe('触发下载的元素 ref（通常是下载按钮/链接）'),
+        url: z.string().optional().describe('直接导航到下载地址（best-effort，部分场景不会触发下载）'),
+        downloadPath: z.string().optional().describe('下载目录（绝对路径），默认 %LOCALAPPDATA%\\win-mcp\\downloads'),
+        allowOutsideDefault: z.boolean().optional().describe('允许下载到默认目录之外；默认 false'),
+        timeoutMs: z.number().int().min(1000).max(600000).optional().describe('等待下载完成的上限，默认 60000'),
+      },
+      async handler(params) {
+        const defaultDir = defaultDownloadDir();
+        const requestedDir = typeof params.downloadPath === 'string' && params.downloadPath.trim().length > 0
+          ? params.downloadPath
+          : defaultDir;
+
+        if (!isInsideDefaults(requestedDir, [defaultDir]) && params.allowOutsideDefault !== true) {
+          throw new ToolFailure(
+            'POLICY_DENIED',
+            `下载目录在默认位置之外：${normalize(requestedDir)}\n默认目录：${defaultDir}\n` +
+              '确认要往这里写文件，请带 allowOutsideDefault: true 重试。',
+          );
+        }
+
+        const ref = str(params.ref);
+        const url = str(params.url);
+        if (ref.length === 0 && url.length === 0) {
+          throw new ToolFailure('INVALID_PARAMS', 'ref 与 url 至少要给一个');
+        }
+
+        const page = await guard(cdp.ensure());
+        const result = await guard(
+          cdp.download({
+            downloadPath: requestedDir,
+            timeoutMs: num(params.timeoutMs, 60_000),
+            trigger: async () => {
+              if (ref.length > 0) {
+                await page.act(ref, 'click');
+                return;
+              }
+              await page.navigate(url, 15_000);
+            },
+          }),
+        );
+
+        const warnings: string[] = [];
+        if (!result.started) {
+          warnings.push('这段时间内没有产生任何下载——先确认点的是不是下载按钮（snapshot 看一眼）');
+        } else if (result.timedOut) {
+          warnings.push('超时，文件可能还在下载；稍后用 browser.cdp.downloads 再查');
+        }
+
+        return {
+          data: result,
+          effectState: result.files.some((item) => item.state === 'completed') ? ('committed' as const) : ('unknown' as const),
+          ...(warnings.length > 0 ? { warnings } : {}),
+        };
+      },
+    },
+    {
+      id: 'browser.cdp.downloads',
+      name: '下载目录列表',
+      description:
+        '列出下载目录里的文件（按修改时间倒序），只读 L0。默认目录 `%LOCALAPPDATA%\\win-mcp\\downloads`；' +
+        '列默认目录之外的位置需要 `allowOutsideDefault: true`（目录结构本身也算信息）。',
+      risk: 'L0',
+      idempotent: true,
+      timeoutMs: 20_000,
+      inputSchema: {
+        path: z.string().optional().describe('目录绝对路径，默认 %LOCALAPPDATA%\\win-mcp\\downloads'),
+        allowOutsideDefault: z.boolean().optional().describe('允许列默认目录之外的路径；默认 false'),
+        maxItems: z.number().int().min(1).max(200).optional().describe('最多条数，默认 50'),
+      },
+      async handler(params) {
+        const defaultDir = defaultDownloadDir();
+        const requested = typeof params.path === 'string' && params.path.trim().length > 0 ? params.path : defaultDir;
+        if (!isInsideDefaults(requested, [defaultDir]) && params.allowOutsideDefault !== true) {
+          throw new ToolFailure(
+            'POLICY_DENIED',
+            `目录在默认位置之外：${normalize(requested)}\n默认目录：${defaultDir}\n` +
+              '确认要列这个位置，请带 allowOutsideDefault: true 重试。',
+          );
+        }
+        return {
+          data: {
+            path: requested,
+            defaultPath: defaultDir,
+            items: cdp.listDownloads(requested, num(params.maxItems, 50)),
+          },
         };
       },
     },

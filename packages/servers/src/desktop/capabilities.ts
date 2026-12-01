@@ -623,7 +623,8 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '用低级鼠标/键盘钩子录制一段真实操作，返回可重放的动作序列（L2 需审批）。' +
         '每个点击都会反查出命中的 UIA 元素（role/name/automationId/所属窗口），所以重放是按语义而不是按像素。' +
         'captureText=false（默认）时不记录输入内容，只记"发生了输入"；开启后屏幕上所有键盘输入（含密码）都会进入结果，必须先告知用户。' +
-        '钩子进程只记坐标（回调必须微秒级返回），语义反查在本进程异步完成，因此不影响你的输入手感。',
+        '钩子进程只记坐标（回调必须微秒级返回），语义反查在本进程异步完成，因此不影响你的输入手感。' +
+        '**强烈建议传 handle** 限定录制范围：不传是全桌面，用户一边录一边用电脑时，别的窗口操作也会被录进去，重放时会重演。',
       risk: 'L2',
       destructive: true,
       timeoutMs: 90_000,
@@ -632,6 +633,11 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         captureText: z.boolean().optional().describe('是否记录输入的字符（默认 false；开启有隐私风险）'),
         captureKeyboard: z.boolean().optional().describe('是否录键盘（默认 true；只要鼠标可设 false）'),
         maxActions: z.number().int().min(1).max(1000).optional().describe('最多动作数，默认 500'),
+        handle: z
+          .number()
+          .int()
+          .optional()
+          .describe('只录这个窗口内的输入（句柄）；省略 = 全桌面。建议必传，否则会把用户同时操作别的窗口也录进来'),
       },
       async handler(params) {
         const outcome = await gate.run(
@@ -643,6 +649,7 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
               captureText: params.captureText === true,
               captureKeyboard: params.captureKeyboard !== false,
               maxActions: num(params.maxActions, 500),
+              handle: num(params.handle, 0),
               // 钩子只给坐标，语义在这里补（bridge 往返 ~400ms，异步不影响输入）
               resolveTarget: async (x, y) => {
                 try {

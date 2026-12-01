@@ -92,6 +92,13 @@ export interface CaptureOptions {
   captureKeyboard?: boolean;
   maxActions?: number;
   /**
+   * 只录这个窗口内的输入（句柄）；0 或省略 = 全桌面。
+   *
+   * 强烈建议传：录制是全桌面的，用户一边录一边正常用电脑时，
+   * 别的窗口的点击和打字也会被录进去，重放时会重演这些无关操作。
+   */
+  handle?: number;
+  /**
    * 坐标 -> 元素语义。钩子进程只记坐标（回调必须微秒级返回），
    * 语义反查在这里异步补上。
    *
@@ -172,6 +179,7 @@ export async function captureRecording(options: CaptureOptions = {}): Promise<Re
   const captureKeyboard = options.captureKeyboard !== false;
   const maxActions = Math.min(Math.max(options.maxActions ?? 500, 1), 2_000);
   const resolveTarget = options.resolveTarget;
+  const handle = options.handle ?? 0;
   const recordingId = randomUUID();
 
   const scriptPath = options.scriptPath ?? defaultScriptPath();
@@ -196,6 +204,8 @@ export async function captureRecording(options: CaptureOptions = {}): Promise<Re
     captureKeyboard ? '1' : '0',
     '-MaxActions',
     String(maxActions),
+    '-Handle',
+    String(handle),
   ];
 
   const empty: RecordingResult = {

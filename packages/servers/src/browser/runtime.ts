@@ -16,6 +16,8 @@ import {
   type CdpTarget,
   type LaunchOptions,
 } from './cdp.js';
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { PageController, pickPageTarget } from './page.js';
 
 export interface CdpStatus {
@@ -32,6 +34,9 @@ export class CdpRuntime {
   #page: PageController | undefined;
   #endpoint: { port: number; wsUrl: string; browser: string } | undefined;
   readonly #connectTimeoutMs: number;
+  /** 当前下载批次：guid -> 进度（由一次注册的全局监听填充，避免每次 download 都挂新 listener） */
+  #downloads = new Map<string, { file: string; state: string; received: number }>();
+  #downloadListenerReady = false;
 
   constructor(options: { connectTimeoutMs?: number } = {}) {
     this.#connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
@@ -191,6 +196,132 @@ export class CdpRuntime {
     const client = await this.#requireClient();
     this.#page = await PageController.attach(client, targetId);
     return this.#page;
+  }
+
+  #ensureDownloadListener(client: CdpClient): void {
+    if (this.#downloadListenerReady) return;
+    // 只注册一次：CdpClient.on 是累加的，每次下载都挂会泄漏 listener
+    client.on('Browser.downloadWillBegin', (params) => {
+      const guid = String(params['guid'] ?? '');
+      if (guid === '') return;
+      this.#downloads.set(guid, {
+        file: String(params['suggestedFilename'] ?? ''),
+        state: 'begin',
+        received: 0,
+      });
+    });
+    client.on('Browser.downloadProgress', (params) => {
+      const guid = String(params['guid'] ?? '');
+      if (guid === '') return;
+      const entry = this.#downloads.get(guid) ?? { file: '', state: 'unknown', received: 0 };
+      entry.state = String(params['state'] ?? 'unknown');
+      entry.received = Number(params['receivedBytes'] ?? 0);
+      this.#downloads.set(guid, entry);
+    });
+    this.#downloadListenerReady = true;
+  }
+
+  /**
+   * 触发并等待一次下载（CL-024）。
+   *
+   * 判定顺序很重要：
+   *  1. 先等 `downloadWillBegin`（最多 startGraceMs）——否则"点了但没产生下载"
+   *     会被当成立刻完成，返回空列表还报成功。
+   *  2. 再等所有 guid 都进 completed / canceled。
+   * 超时不算失败（大文件可能没下完），返回 timedOut=true 与已收到的字节数。
+   */
+  async download(options: {
+    downloadPath: string;
+    trigger: () => Promise<void>;
+    timeoutMs?: number;
+    startGraceMs?: number;
+  }): Promise<{
+    downloadPath: string;
+    files: { file: string; path: string; size: number; state: string; receivedBytes: number }[];
+    timedOut: boolean;
+    started: boolean;
+  }> {
+    const client = await this.#requireClient();
+    this.#ensureDownloadListener(client);
+
+    const targetDir = path.resolve(options.downloadPath);
+    mkdirSync(targetDir, { recursive: true });
+
+    this.#downloads.clear();
+    await client.send(
+      'Browser.setDownloadBehavior',
+      { behavior: 'allow', downloadPath: targetDir, eventsEnabled: true },
+      { timeoutMs: 10_000 },
+    );
+
+    await options.trigger();
+
+    const timeoutMs = Math.min(Math.max(options.timeoutMs ?? 60_000, 1_000), 600_000);
+    const startGraceMs = Math.min(Math.max(options.startGraceMs ?? 5_000, 500), 30_000);
+    const began = Date.now();
+
+    // 阶段 1：等下载真的开始
+    while (this.#downloads.size === 0 && Date.now() - began < startGraceMs) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    const started = this.#downloads.size > 0;
+
+    // 阶段 2：等全部结束
+    const deadline = Date.now() + timeoutMs;
+    while (started && Date.now() < deadline) {
+      const entries = [...this.#downloads.values()];
+      if (entries.every((item) => item.state === 'completed' || item.state === 'canceled')) {
+        return {
+          downloadPath: targetDir,
+          files: this.#collectDownloads(targetDir),
+          timedOut: false,
+          started,
+        };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+
+    return {
+      downloadPath: targetDir,
+      files: this.#collectDownloads(targetDir),
+      timedOut: started,
+      started,
+    };
+  }
+
+  #collectDownloads(dir: string): { file: string; path: string; size: number; state: string; receivedBytes: number }[] {
+    return [...this.#downloads.entries()].map(([, entry]) => {
+      const full = entry.file === '' ? '' : path.join(dir, entry.file);
+      let size = 0;
+      if (full !== '') {
+        try {
+          size = statSync(full).size;
+        } catch {
+          size = 0;
+        }
+      }
+      return { file: entry.file, path: full, size, state: entry.state, receivedBytes: entry.received };
+    });
+  }
+
+  /** 列出下载目录里的文件（只读，不触发任何下载） */
+  listDownloads(dir: string, maxItems = 50): { name: string; path: string; size: number; modifiedAt: string }[] {
+    const targetDir = path.resolve(dir);
+    mkdirSync(targetDir, { recursive: true });
+    return readdirSync(targetDir)
+      .map((name) => {
+        const full = path.join(targetDir, name);
+        try {
+          const stat = statSync(full);
+          if (!stat.isFile()) return null;
+          return { name, path: full, size: stat.size, modifiedAt: stat.mtime.toISOString() };
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is { name: string; path: string; size: number; modifiedAt: string } => item !== null)
+      .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
+      .slice(0, Math.min(Math.max(maxItems, 1), 500));
   }
 
   async #requireClient(): Promise<CdpClient> {

@@ -10,8 +10,57 @@ $form.Text = 'WinMcpClickTarget'
 $form.Width = 420
 $form.Height = 240
 $form.StartPosition = 'CenterScreen'
-# 置顶：否则点击可能落到盖在它上面的窗口
+# 置顶 + 强制前台：冒烟在用户真实桌面上跑，靶子被别的窗口盖住时
+# 模拟点击会落到别人身上，录制出来的语义就全错了
 $form.TopMost = $true
+
+$forceForeground = @'
+using System;
+using System.Runtime.InteropServices;
+
+public class ClickFg {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool doAttach);
+
+    static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+    const uint SWP_NOMOVE = 0x0002;
+    const uint SWP_NOSIZE = 0x0001;
+    const uint SWP_SHOWWINDOW = 0x0040;
+
+    /// 抢前台。
+    ///
+    /// 单靠 SetForegroundWindow 会被 Windows 的前台锁定策略挡掉（只有"当前就是
+    /// 前台"或"刚收到用户输入"的进程才能改前台）。AttachThreadInput 把本线程
+    /// 挂到当前前台线程的输入队列上，就能绕过这个限制。
+    public static bool Force(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        ShowWindow(hwnd, 5);
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+
+        IntPtr fg = GetForegroundWindow();
+        uint pid;
+        uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out pid);
+        uint myThread = GetCurrentThreadId();
+        bool attached = false;
+        if (fgThread != 0 && fgThread != myThread) {
+            attached = AttachThreadInput(myThread, fgThread, true);
+        }
+        try {
+            SetForegroundWindow(hwnd);
+            SetForegroundWindow(hwnd);
+        } finally {
+            if (attached) AttachThreadInput(myThread, fgThread, false);
+        }
+        return GetForegroundWindow() == hwnd;
+    }
+}
+'@
+if (-not ('ClickFg' -as [type])) { Add-Type -TypeDefinition $forceForeground }
 
 $button = New-Object System.Windows.Forms.Button
 $button.Text = 'RecordMe'
@@ -26,8 +75,17 @@ $form.Controls.Add($button)
 $script:clicks = 0
 
 $form.Add_Shown({
+    $ok = $false
+    for ($i = 0; $i -lt 8; $i++) {
+        try { $ok = [ClickFg]::Force($form.Handle) } catch { $ok = $false }
+        if ($ok) { break }
+        Start-Sleep -Milliseconds 120
+    }
+    # 布局稳定后再取坐标：刚 Shown 时 PointToScreen 可能还是旧值
+    Start-Sleep -Milliseconds 250
     $screenPoint = $button.PointToScreen((New-Object System.Drawing.Point([int]($button.Width / 2), [int]($button.Height / 2))))
     [Console]::Out.WriteLine("BUTTON|$($screenPoint.X)|$($screenPoint.Y)")
+    [Console]::Out.WriteLine("FOREGROUND|$(if ([ClickFg]::GetForegroundWindow() -eq $form.Handle) { 'self' } else { 'other' })")
     [Console]::Out.Flush()
 })
 
