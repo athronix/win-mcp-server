@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.20.0 · 最后更新：2026-12-01
+> 文档版本：v0.21.0 · 最后更新：2026-12-01
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 
 ## Phase 1 调研
@@ -59,6 +59,7 @@
 | `docs/changes/CL-024.md` | 嵌套 OOPIF + 文件上传下载（B+ 路径策略） | ✅ |
 | `docs/changes/CL-025.md` | 嵌套 iframe 遮挡传递（按父 session 分组 + hostCoveredAt） | ✅ |
 | `docs/changes/CL-026.md` | 录制窗口切换 + IME 文本差分（focus 步 / uia-diff） | ✅ |
+| `docs/changes/CL-027-028.md` | 上传内容校验（大小/可执行/伪装）+ 下载结果识别（下到登录页） | ✅ |
 
 ## 仓库根
 

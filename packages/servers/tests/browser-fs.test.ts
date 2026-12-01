@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  assessDownloads,
   defaultDownloadDir,
   defaultUploadRoots,
   evaluateUploadPaths,
@@ -121,6 +122,196 @@ describe('路径策略', () => {
       } finally {
         rmSync(workDir, { recursive: true, force: true });
       }
+    });
+  });
+
+  describe('evaluateUploadPaths：内容策略（CL-027）', () => {
+    let workDir = '';
+    const make = (name: string, content: Buffer | string): string => {
+      workDir = workDir === '' ? mkdtempSync(path.join(tmpdir(), 'winmcp-fs-body-')) : workDir;
+      const target = path.join(workDir, name);
+      writeFileSync(target, content);
+      return target;
+    };
+    const opts = (extra: Record<string, unknown> = {}) => ({
+      allowOutsideDefault: false,
+      roots: [workDir],
+      ...extra,
+    });
+    const cleanup = (): void => {
+      if (workDir !== '') rmSync(workDir, { recursive: true, force: true });
+      workDir = '';
+    };
+
+    it('F-13 超过单文件上限 → POLICY_DENIED，并告知可以调 maxFileBytes', () => {
+      try {
+        const file = make('big.bin', Buffer.alloc(64, 0x41));
+        const out = evaluateUploadPaths([file], opts({ maxFileBytes: 32 }));
+        expect(out.ok).toBe(false);
+        if (!out.ok) {
+          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.message).toContain('文件过大');
+          expect(out.message).toContain('maxFileBytes');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-14 可执行扩展名默认拒绝，allowExecutable 后放行', () => {
+      try {
+        const exe = make('setup.exe', Buffer.from('MZ\x90\x00payload', 'binary'));
+        const denied = evaluateUploadPaths([exe], opts());
+        expect(denied.ok).toBe(false);
+        if (!denied.ok) {
+          expect(denied.code).toBe('POLICY_DENIED');
+          expect(denied.message).toContain('allowExecutable');
+        }
+        const allowed = evaluateUploadPaths([exe], opts({ allowExecutable: true }));
+        expect(allowed.ok).toBe(true);
+        if (allowed.ok) expect(allowed.files[0]).toMatchObject({ ext: 'exe', kind: 'pe' });
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-15 改了扩展名的可执行文件（PE 内容 + .txt）按内容拦下', () => {
+      try {
+        const disguised = make('notes.txt', Buffer.from('MZ\x90\x00i am not a text file', 'binary'));
+        const out = evaluateUploadPaths([disguised], opts());
+        expect(out.ok).toBe(false);
+        if (!out.ok) {
+          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.message).toContain('扩展名不符');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-16 allowedExtensions 白名单之外直接拒', () => {
+      try {
+        const txt = make('note.txt', 'hello');
+        const out = evaluateUploadPaths([txt], opts({ allowedExtensions: ['png', '.jpg'] }));
+        expect(out.ok).toBe(false);
+        if (!out.ok) {
+          expect(out.code).toBe('INVALID_PARAMS');
+          expect(out.message).toContain('png, jpg');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-17 合计超过总上限 → 拒绝（单文件都没超也没用）', () => {
+      try {
+        const a = make('a.bin', Buffer.alloc(40, 0x41));
+        const b = make('b.bin', Buffer.alloc(40, 0x42));
+        const out = evaluateUploadPaths([a, b], opts({ maxFileBytes: 100, maxTotalBytes: 50 }));
+        expect(out.ok).toBe(false);
+        if (!out.ok) {
+          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.message).toContain('合计');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-18 扩展名与内容不一致（png 内容 + .txt）只告警不阻断', () => {
+      try {
+        const mislabeled = make('shot.txt', Buffer.from('89504e470d0a1a0a', 'hex'));
+        const out = evaluateUploadPaths([mislabeled], opts());
+        expect(out.ok).toBe(true);
+        if (out.ok) {
+          expect(out.files[0]?.kind).toBe('png');
+          expect(out.warnings.join(' ')).toContain('不一致');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-19 空文件通过但带"表单可能拒收"的告警', () => {
+      try {
+        const empty = make('empty.txt', '');
+        const out = evaluateUploadPaths([empty], opts());
+        expect(out.ok).toBe(true);
+        if (out.ok) {
+          expect(out.files[0]?.kind).toBe('empty');
+          expect(out.warnings.join(' ')).toContain('空文件');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-20 多个正常文件带出 size/kind 汇总', () => {
+      try {
+        const png = make('a.png', Buffer.from('89504e470d0a1a0a0000', 'hex'));
+        const txt = make('b.txt', 'abc');
+        const out = evaluateUploadPaths([png, txt], opts());
+        expect(out.ok).toBe(true);
+        if (out.ok) {
+          expect(out.totalBytes).toBe(10 + 3);
+          expect(out.files.map((item) => item.kind)).toEqual(['png', 'unknown']);
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-21 符号链接被拒（目标可变，路径校验不作数）', () => {
+      try {
+        const real = make('real.txt', 'x');
+        const link = path.join(workDir, 'link.txt');
+        try {
+          symlinkSync(real, link, 'file');
+        } catch {
+          return; // 没权限建链接（未开开发者模式）就跳过，不算失败
+        }
+        const out = evaluateUploadPaths([link], opts());
+        expect(out.ok).toBe(false);
+        if (!out.ok) expect(out.message).toContain('符号链接');
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
+  describe('assessDownloads：下到登录页要能被看出来', () => {
+    const file = (patch: Record<string, unknown> = {}) => ({
+      file: 'report.zip',
+      path: 'C:\\dl\\report.zip',
+      size: 3072,
+      state: 'completed',
+      receivedBytes: 3072,
+      ...patch,
+    });
+
+    it('F-22 内容是 HTML 但扩展名不是 → suspicious + 提示先登录', () => {
+      const out = assessDownloads([file({ kind: 'html' })]);
+      expect(out.suspicious).toBe(true);
+      expect(out.warnings.join(' ')).toContain('登录');
+    });
+
+    it('F-23 真的下载网页（.html）时不误报', () => {
+      const out = assessDownloads([file({ file: 'page.html', kind: 'html' })]);
+      expect(out.suspicious).toBe(false);
+      expect(out.warnings).toEqual([]);
+    });
+
+    it('F-24 正常二进制文件没有任何告警', () => {
+      const out = assessDownloads([file({ kind: 'zip' })]);
+      expect(out.suspicious).toBe(false);
+      expect(out.warnings).toEqual([]);
+    });
+
+    it('F-25 0 字节与下载取消各自单独说明', () => {
+      const empty = assessDownloads([file({ kind: undefined, size: 0, receivedBytes: 0 })]);
+      expect(empty.warnings.join(' ')).toContain('0 字节');
+      const canceled = assessDownloads([file({ state: 'canceled', kind: undefined, size: 0 })]);
+      expect(canceled.warnings.join(' ')).toContain('crdownload');
     });
   });
 });

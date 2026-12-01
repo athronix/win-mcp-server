@@ -18,6 +18,7 @@ import {
 } from './cdp.js';
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { sniffFileKind } from './fs.js';
 import { PageController, pickPageTarget } from './page.js';
 
 export interface CdpStatus {
@@ -237,7 +238,7 @@ export class CdpRuntime {
     startGraceMs?: number;
   }): Promise<{
     downloadPath: string;
-    files: { file: string; path: string; size: number; state: string; receivedBytes: number }[];
+    files: { file: string; path: string; size: number; state: string; receivedBytes: number; kind?: string }[];
     timedOut: boolean;
     started: boolean;
   }> {
@@ -289,7 +290,14 @@ export class CdpRuntime {
     };
   }
 
-  #collectDownloads(dir: string): { file: string; path: string; size: number; state: string; receivedBytes: number }[] {
+  #collectDownloads(dir: string): {
+    file: string;
+    path: string;
+    size: number;
+    state: string;
+    receivedBytes: number;
+    kind?: string;
+  }[] {
     return [...this.#downloads.entries()].map(([, entry]) => {
       const full = entry.file === '' ? '' : path.join(dir, entry.file);
       let size = 0;
@@ -300,7 +308,17 @@ export class CdpRuntime {
           size = 0;
         }
       }
-      return { file: entry.file, path: full, size, state: entry.state, receivedBytes: entry.received };
+      // 只在"已完成且有内容"时嗅探文件头：.crdownload 中途看到的类型没意义
+      const kind =
+        entry.state === 'completed' && size > 0 && full !== '' ? sniffFileKind(full) : undefined;
+      return {
+        file: entry.file,
+        path: full,
+        size,
+        state: entry.state,
+        receivedBytes: entry.received,
+        ...(kind === undefined ? {} : { kind }),
+      };
     });
   }
 

@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { ToolFailure, type CapabilitySpec, type PowerShellBridge } from '@win-mcp/core';
 import { CdpError } from './cdp.js';
 import { guard, toToolError } from '../shared/errors.js';
-import { defaultDownloadDir, evaluateUploadPaths, isInsideDefaults, normalize } from './fs.js';
+import {
+  DEFAULT_MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_BYTES_LIMIT,
+  assessDownloads,
+  defaultDownloadDir,
+  evaluateUploadPaths,
+  isInsideDefaults,
+  normalize,
+} from './fs.js';
 import { CdpRuntime } from './runtime.js';
 
 function str(value: unknown, fallback = ''): string {
@@ -404,6 +412,9 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '把本地文件塞进页面上的 `<input type=file>`（L2 需审批）。ref 必须来自当前快照，且指向 file input 本身。' +
         '允许任意绝对路径，但**默认目录之外**（用户目录 / 临时目录）需要 `allowOutsideDefault: true` 显式确认——' +
         '这是为了防止模型自作主张读用户没提到的位置，不是沙箱。' +
+        '内容也做校检：单文件默认上限 50 MiB、单次合计 200 MiB；**可执行/脚本类**（.exe/.bat/.ps1/.lnk 等）' +
+        '以及"改了扩展名的可执行文件"（文件头是 MZ 却是 .txt）默认拒绝，需要 `allowExecutable: true`；' +
+        '还可用 `allowedExtensions` 限定本次只收哪几种（如只收 png/jpg）。' +
         '设置成功后会回读 `input.files` 确认，被页面 onchange 清空的情况会如实反映。',
       risk: 'L2',
       destructive: true,
@@ -415,10 +426,34 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
           .boolean()
           .optional()
           .describe('允许上传默认目录（用户目录/临时目录）之外的文件；默认 false'),
+        allowExecutable: z
+          .boolean()
+          .optional()
+          .describe('允许上传可执行/脚本类文件（.exe/.bat/.ps1/.lnk…，或内容是 PE 的可执行文件）；默认 false'),
+        maxFileBytes: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_UPLOAD_BYTES_LIMIT)
+          .optional()
+          .describe(`单文件大小上限，默认 ${DEFAULT_MAX_UPLOAD_BYTES}（50 MiB）`),
+        allowedExtensions: z
+          .array(z.string().min(1))
+          .max(20)
+          .optional()
+          .describe('本次只允许这些扩展名（不含点，如 ["png","jpg"]）；省略 = 不限'),
       },
       async handler(params) {
         const files = Array.isArray(params.files) ? (params.files as string[]) : [];
-        const checked = evaluateUploadPaths(files, { allowOutsideDefault: params.allowOutsideDefault === true });
+        const allowedExtensions = Array.isArray(params.allowedExtensions)
+          ? (params.allowedExtensions as string[])
+          : undefined;
+        const checked = evaluateUploadPaths(files, {
+          allowOutsideDefault: params.allowOutsideDefault === true,
+          allowExecutable: params.allowExecutable === true,
+          ...(params.maxFileBytes === undefined ? {} : { maxFileBytes: num(params.maxFileBytes, DEFAULT_MAX_UPLOAD_BYTES) }),
+          ...(allowedExtensions === undefined ? {} : { allowedExtensions }),
+        });
         if (!checked.ok) {
           throw new ToolFailure(checked.code, checked.message);
         }
@@ -428,17 +463,24 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
 
         if (result.count !== checked.files.length) {
           return {
-            data: { ...result, requested: checked.files },
+            data: { ...result, requested: checked.files, totalBytes: checked.totalBytes },
             effectState: 'unknown' as const,
             warnings: [
               `设置后回读只看到 ${result.count}/${checked.files.length} 个文件——页面可能重置了 input，先 snapshot 确认状态`,
+              ...checked.warnings,
             ],
           };
         }
 
         return {
-          data: { ...result, requested: checked.files },
+          data: {
+            ...result,
+            requested: checked.files,
+            totalBytes: checked.totalBytes,
+            files: checked.files.map((item) => ({ name: item.name, size: item.size, kind: item.kind })),
+          },
           effectState: 'committed' as const,
+          ...(checked.warnings.length > 0 ? { warnings: checked.warnings } : {}),
         };
       },
     },
@@ -449,7 +491,9 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '点击页面元素（或导航到下载地址）并等待下载完成（L2 需审批）。' +
         '默认落到 `%LOCALAPPDATA%\\win-mcp\\downloads`；传 downloadPath 可改，但默认目录之外需要 `allowOutsideDefault: true`。' +
         '超时不等于失败：返回 timedOut=true 与已收到字节数，文件可能还在下载。' +
-        '`started=false` 表示这段时间内根本没有产生下载（多半是点错了元素）。',
+        '`started=false` 表示这段时间内根本没有产生下载（多半是点错了元素）。' +
+        '**会检查下载到的内容**：如果文件头是 HTML 而不是目标格式（典型：需要登录的链接把登录页存成了文件），' +
+        '返回 suspicious=true 并告警——先在同一浏览器里登录再重试；0 字节与下载被取消也会单独说明。',
       risk: 'L2',
       destructive: true,
       timeoutMs: 660_000,
@@ -495,7 +539,8 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
           }),
         );
 
-        const warnings: string[] = [];
+        const assessed = assessDownloads(result.files);
+        const warnings: string[] = [...assessed.warnings];
         if (!result.started) {
           warnings.push('这段时间内没有产生任何下载——先确认点的是不是下载按钮（snapshot 看一眼）');
         } else if (result.timedOut) {
@@ -503,7 +548,7 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         }
 
         return {
-          data: result,
+          data: { ...result, files: assessed.files, suspicious: assessed.suspicious },
           effectState: result.files.some((item) => item.state === 'completed') ? ('committed' as const) : ('unknown' as const),
           ...(warnings.length > 0 ? { warnings } : {}),
         };

@@ -63,6 +63,15 @@ const server = createServer((req, res) => {
     res.end('download payload\n');
     return;
   }
+  if (req.url === '/fake.txt') {
+    // 需要登录的下载链接：浏览器会把登录页原样存成文件，并且报"下载完成"
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-disposition': 'attachment; filename="fake.txt"',
+    });
+    res.end('<!doctype html><html><body><h1>请先登录</h1></body></html>');
+    return;
+  }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   const body = req.url === '/lvl1' ? LVL1 : req.url === '/lvl2' ? LVL2 : PAGE;
   res.end(body.replace(/PORT/g, String(port)));
@@ -314,6 +323,87 @@ try {
     { expression: "document.getElementById('veil').style.display='none'" },
     ctx('L3'),
   );
+
+  // ---------- CL-027：上传内容校验 ----------
+  // 路径对了不代表文件对了：大小、可执行类、扩展名与文件头是否一致
+  const snapE = await handlerOf('browser.cdp.snapshot')({ maxNodes: 500 }, ctx('L1'));
+  const pick = snapE.data.nodes.find((n) => n.role === 'textbox' && String(n.name).includes('pick'));
+  const bigFile = path.join(insideDir, 'big.bin');
+  writeFileSync(bigFile, Buffer.alloc(64, 0x41));
+  const exeFile = path.join(insideDir, 'tool.exe');
+  writeFileSync(exeFile, Buffer.from('MZ\x90\x00payload', 'binary'));
+  const fakeTxt = path.join(insideDir, 'notes.txt');
+  writeFileSync(fakeTxt, Buffer.from('MZ\x90\x00i am not text', 'binary'));
+
+  const uploadErr = async (args) => {
+    try {
+      await handlerOf('browser.cdp.upload')(args, ctx('L2'));
+      return { code: 'OK', message: '' };
+    } catch (e) {
+      return { code: e.toolError?.code ?? e.code ?? '', message: String(e.toolError?.message ?? e.message) };
+    }
+  };
+
+  const tooBig = await uploadErr({ ref: pick.ref, files: [bigFile], maxFileBytes: 32 });
+  check(
+    'BF-24',
+    '超过单文件上限被拒（并提示可调 maxFileBytes）',
+    tooBig.code === 'POLICY_DENIED' && tooBig.message.includes('过大'),
+    tooBig.code,
+  );
+
+  const exeDenied = await uploadErr({ ref: pick.ref, files: [exeFile] });
+  check(
+    'BF-25',
+    '可执行文件默认拒绝（提示 allowExecutable）',
+    exeDenied.code === 'POLICY_DENIED' && exeDenied.message.includes('allowExecutable'),
+    exeDenied.code,
+  );
+
+  let exeAllowed = '';
+  try {
+    const out = await handlerOf('browser.cdp.upload')(
+      { ref: pick.ref, files: [exeFile], allowExecutable: true },
+      ctx('L2'),
+    );
+    exeAllowed = `count=${out.data.count} kind=${String(out.data.files?.[0]?.kind ?? '')}`;
+  } catch (e) {
+    exeAllowed = `${e.toolError?.code ?? e.code}: ${String(e.message).slice(0, 60)}`;
+  }
+  check('BF-26', '带 allowExecutable 后可上传（并披露 kind=pe）', exeAllowed.includes('kind=pe'), exeAllowed);
+
+  const disguised = await uploadErr({ ref: pick.ref, files: [fakeTxt] });
+  check(
+    'BF-27',
+    '改了扩展名的可执行文件按内容拦下',
+    disguised.code === 'POLICY_DENIED' && disguised.message.includes('扩展名不符'),
+    disguised.code,
+  );
+
+  const whitelist = await uploadErr({ ref: pick.ref, files: [insideFile], allowedExtensions: ['png'] });
+  check(
+    'BF-28',
+    'allowedExtensions 白名单之外被拒',
+    whitelist.code === 'INVALID_PARAMS' && whitelist.message.includes('png'),
+    whitelist.code,
+  );
+
+  // ---------- CL-028：下到登录页要能看出来 ----------
+  // /fake.txt 用 attachment 头把一段 HTML 当文件发下去 —— 这正是"要登录的下载链接"
+  // 在浏览器里的表现：下载完成、有文件名、内容是登录页
+  const loginPage = await handlerOf('browser.cdp.download')(
+    { url: `http://127.0.0.1:${port}/fake.txt`, timeoutMs: 20_000 },
+    ctx('L2'),
+  );
+  const loginFile = loginPage.data.files[0];
+  check(
+    'BF-29',
+    '下到 HTML（登录页）时标 suspicious 并提示先登录',
+    loginPage.data.suspicious === true && (loginPage.warnings ?? []).some((w) => String(w).includes('登录')),
+    `suspicious=${String(loginPage.data.suspicious)} warnings=${JSON.stringify(loginPage.warnings ?? []).slice(0, 120)}`,
+  );
+  check('BF-30', '下载结果披露 kind=html', String(loginFile?.kind ?? '') === 'html', `kind=${String(loginFile?.kind)}`);
+  if (loginFile?.path) cleanup.push(loginFile.path);
 } finally {
   for (const file of cleanup) {
     try {

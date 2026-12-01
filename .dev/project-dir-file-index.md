@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-01 · 版本 v0.20.0
+> 最后更新：2026-12-01 · 版本 v0.21.0
 
 ## 根目录
 
@@ -110,4 +110,4 @@
 | `03-verification/TEST-REPORT-v0.1.0.md` | Phase 4 | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/USER-GUIDE.md` | Phase 6 | ✅ |
-| `changes/CL-003.md` … `CL-026.md` | Phase 7（按 CL 的实现记录） | ✅ |
+| `changes/CL-003.md` … `CL-027-028.md` | Phase 7（按 CL 的实现记录） | ✅ |

@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-027 / CL-028 上传内容校验 + 下载结果识别（v0.21.0）
+
+| 项 | 内容 |
+|---|---|
+| 上传校验 | 四层：路径 → 默认目录 → 大小（单文件 50MiB / 合计 200MiB）→ 类型（可执行类需 allowExecutable）；另支持 allowedExtensions 白名单 |
+| 关键判据 | 可执行性以**文件头**（MZ/ELF）为准，扩展名只用来决定是否提醒——改名 setup.exe→notes.txt 绕过不了 |
+| 其它 | 符号链接直接拒；空文件放行但告警；批量中一个不合格整批拒；返回每个文件 size/ext/kind |
+| 下载识别 | completed 后读文件头：内容是 HTML 但扩展名不是 → suspicious + "先在页面登录再重试"；0 字节 / canceled（.crdownload 残留）单独说明；真下 .html 不误报 |
+| 踩坑 | 冒烟新段落插在遮挡检查之前，而 BF-29 用 download({url}) 会真导航 → 后续检查全跑在登录页上；顺序敏感的脚本只能往末尾插 |
+| 验证 | 393 tests / 31 files（browser-fs 25 条）；smoke:browser-fs 30/30（新增 BF-24..BF-30） |
+
 ## CL-026 录制补全：窗口切换 + IME 组字（v0.20.0）
 
 | 项 | 内容 |
