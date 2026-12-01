@@ -206,7 +206,9 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '只在本次快照内有效；导航或 DOM 重建后必须重新快照。只读 L1。' +
         '同源 iframe 内联展开；**跨站 iframe（OOPIF）也会合并进来**，其节点带 frame 字段（短 id），' +
         'ref 可直接用于 act。跨 frame 的 depth 不成树，按 frame 分组看；oopifFrames 是合并成功的个数，' +
-        'blockedFrames 是真正操作不了的（附着/求值失败）。',
+        'blockedFrames 是真正操作不了的（附着/求值失败）。' +
+        'iframe 被浮层盖住的节点带 hostCovered + hostCoveredBy；嵌套 iframe 里是外层被盖时，' +
+        'hostCoveredAt 指出被盖的是哪一层（点不到，先去关那一层的浮层）。',
       risk: 'L1',
       idempotent: true,
       timeoutMs: 30_000,

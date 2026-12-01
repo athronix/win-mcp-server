@@ -35,6 +35,13 @@ export interface CdpNode {
   hostCovered?: boolean;
   /** 盖住 iframe 的那个元素，如 `div#modal-mask` */
   hostCoveredBy?: string;
+  /**
+   * 遮挡实际发生在哪一层 iframe（frameId 前 8 位）。
+   *
+   * 通常是节点自己的 frame；嵌套 iframe 里则是外层那个 —— 内层 iframe 的
+   * elementFromPoint 看不到主文档的浮层，但外层宿主被盖住时内层一样点不到。
+   */
+  hostCoveredAt?: string;
 }
 
 /** 一个 OOPIF（跨站 iframe）的执行上下文 */
@@ -407,6 +414,23 @@ interface FrameHostInfo {
   coveredBy: string | null;
 }
 
+/**
+ * 一个 OOPIF 连同它所有祖先 iframe 的遮挡结论。
+ *
+ * 嵌套 iframe 的遮挡是**传递**的：外层 iframe 被浮层盖住，嵌在它里面的
+ * 第二层、第三层同样点不到 —— 而第二层的 elementFromPoint 只看得到父 frame
+ * 的文档，永远发现不了主文档里的那层浮层。
+ */
+interface FrameOcclusion {
+  covered: boolean;
+  /** 盖住链路的那一层元素 */
+  coveredBy?: string;
+  /** 被遮挡的那一层（frameId 前 8 位），未遮挡时为空 */
+  atFrame?: string;
+  /** 从最外层到目标层的 frameId 前 8 位链 */
+  path: string[];
+}
+
 const EXPECT_SCRIPT = (conditions: { index: number; condition: Omit<ExpectCondition, 'ref'> }[]): string => `
 (() => {
   const refs = window.__wmcRefs;
@@ -599,7 +623,12 @@ export class PageController {
   }
 
   /**
-   * 探测每个 OOPIF 在主文档里的宿主 iframe 是否被遮挡。
+   * 探测每个 OOPIF 的宿主 iframe 是否被遮挡。
+   *
+   * 关键：宿主 iframe 在**它父级 frame 的文档**里，而不是永远在主文档里。
+   * A 站嵌 B 站、B 站又嵌 C 站时，C 的宿主 iframe 只存在于 B 的文档中，
+   * 只在主文档里 querySelectorAll('iframe') 永远找不到第二层的宿主 ——
+   * 所以按 parentSessionId 分组，逐组在对应文档里求值。
    *
    * 关联方式：iframe 的规范化 src 与 OOPIF 的 url 比对（同 src 多个时按顺序分配，
    * 用过的不再复用）。比不出来就不放进结果——无法判定时不该阻断动作。
@@ -608,53 +637,47 @@ export class PageController {
     const result = new Map<string, FrameHostInfo>();
     if (this.#frameSessions.size === 0) return result;
 
-    let hosts: FrameHostInfo[] = [];
-    try {
-      const raw = await this.evaluateIn<FrameHostInfo[]>(this.#sessionId, FRAME_HOST_SCRIPT, 8_000);
-      hosts = Array.isArray(raw) ? raw : [];
-    } catch {
-      return result;
-    }
+    await this.#refreshFrameUrls();
 
-    // OOPIF 刚附着时 targetInfo.url 常常是空串（实测），先补一次 URL，
-    // 否则 src 匹配永远对不上，遮挡检测形同虚设。
-    if ([...this.#frameSessions.values()].some((frame) => frame.url === '')) {
-      try {
-        const listed = await this.#client.send<{
-          targetInfos?: { type?: string; targetId?: string; url?: string }[];
-        }>('Target.getTargets', {});
-        for (const info of listed.targetInfos ?? []) {
-          if (info.type !== 'iframe') continue;
-          const frame = this.#frameSessions.get(info.targetId ?? '');
-          if (frame !== undefined && frame.url === '' && (info.url ?? '').length > 0) {
-            frame.url = String(info.url);
-          }
-        }
-      } catch {
-        // 补不到就靠下面的顺序兜底
-      }
-    }
-
-    const used = new Set<number>();
-    const unresolved: typeof hosts = [];
+    // 父 session -> 挂在它下面的 OOPIF 列表
+    const byParent = new Map<string, FrameSessionInfo[]>();
     for (const frame of this.#frameSessions.values()) {
-      let hit = frame.url === '' ? undefined : hosts.find((item) => !used.has(item.index) && item.resolvedSrc === frame.url);
-      if (hit === undefined && frame.url !== '') {
-        // OOPIF 的 url 可能带额外参数，退一步做前缀匹配
-        hit = hosts.find((item) => !used.has(item.index) && item.resolvedSrc.startsWith(frame.url));
-      }
-      if (hit === undefined) {
-        unresolved.push(...hosts.filter((item) => !used.has(item.index) && !unresolved.includes(item)));
+      const list = byParent.get(frame.parentSessionId) ?? [];
+      list.push(frame);
+      byParent.set(frame.parentSessionId, list);
+    }
+
+    for (const [parentSessionId, children] of byParent) {
+      let hosts: FrameHostInfo[] = [];
+      try {
+        const raw = await this.evaluateIn<FrameHostInfo[]>(parentSessionId, FRAME_HOST_SCRIPT, 8_000);
+        hosts = Array.isArray(raw) ? raw : [];
+      } catch {
+        // 父 frame 已经 detach / 渲染进程崩了：整组跳过（判不了 ≠ 遮挡）
         continue;
       }
-      used.add(hit.index);
-      result.set(frame.frameId, hit);
-    }
+      if (hosts.length === 0) continue;
 
-    // 顺序兜底：URL 完全对不上时按 DOM 顺序分配剩余 iframe。
-    // 单页面单跨域 iframe（最常见）下这个兜底就是准确的。
-    if (unresolved.length > 0) {
-      for (const frame of this.#frameSessions.values()) {
+      const used = new Set<number>();
+      const pick = (frame: FrameSessionInfo): FrameHostInfo | undefined => {
+        if (frame.url === '') return undefined;
+        // OOPIF 的 url 可能带额外参数，前缀匹配兜一层
+        return (
+          hosts.find((item) => !used.has(item.index) && item.resolvedSrc === frame.url) ??
+          hosts.find((item) => !used.has(item.index) && item.resolvedSrc.startsWith(frame.url))
+        );
+      };
+
+      for (const frame of children) {
+        const hit = pick(frame);
+        if (hit === undefined) continue;
+        used.add(hit.index);
+        result.set(frame.frameId, hit);
+      }
+
+      // 顺序兜底：URL 完全对不上时按 DOM 顺序分配剩余 iframe。
+      // 单文档单跨域 iframe（最常见）下这个兜底就是准确的。
+      for (const frame of children) {
         if (result.has(frame.frameId)) continue;
         const candidate = hosts.find((item) => !used.has(item.index));
         if (candidate === undefined) break;
@@ -664,6 +687,58 @@ export class PageController {
     }
 
     return result;
+  }
+
+  /**
+   * OOPIF 刚附着时 targetInfo.url 常常是空串（实测），先补一次 URL，
+   * 否则 src 匹配永远对不上，遮挡检测形同虚设。
+   */
+  async #refreshFrameUrls(): Promise<void> {
+    if (![...this.#frameSessions.values()].some((frame) => frame.url === '')) return;
+    try {
+      const listed = await this.#client.send<{
+        targetInfos?: { type?: string; targetId?: string; url?: string }[];
+      }>('Target.getTargets', {});
+      for (const info of listed.targetInfos ?? []) {
+        if (info.type !== 'iframe') continue;
+        const frame = this.#frameSessions.get(info.targetId ?? '');
+        if (frame !== undefined && frame.url === '' && (info.url ?? '').length > 0) {
+          frame.url = String(info.url);
+        }
+      }
+    } catch {
+      // 补不到就靠顺序兜底
+    }
+  }
+
+  #frameBySession(sessionId: string): FrameSessionInfo | undefined {
+    for (const frame of this.#frameSessions.values()) {
+      if (frame.sessionId === sessionId) return frame;
+    }
+    return undefined;
+  }
+
+  /**
+   * 沿 parentSessionId 往上走到主文档，逐层查宿主遮挡。
+   *
+   * 从最外层往里查：外层被盖住，内层必然也点不到（传递遮挡）。
+   */
+  #occlusionOf(frameId: string, states: Map<string, FrameHostInfo>): FrameOcclusion {
+    const chain: FrameSessionInfo[] = [];
+    let current = this.#frameSessions.get(frameId);
+    for (let guard = 0; guard < 8 && current !== undefined; guard += 1) {
+      chain.unshift(current);
+      current = this.#frameBySession(current.parentSessionId);
+    }
+    const path = chain.map((frame) => frame.frameId.slice(0, 8));
+
+    for (const frame of chain) {
+      const host = states.get(frame.frameId);
+      if (host?.covered === true) {
+        return { covered: true, coveredBy: host.coveredBy ?? '未知元素', atFrame: frame.frameId.slice(0, 8), path };
+      }
+    }
+    return { covered: false, path };
   }
 
   get sessionId(): string {
@@ -787,7 +862,8 @@ export class PageController {
     let truncated = main.truncated;
 
     const merge = (raw: RawSnapshot, sessionId: string, frame: string, hostFrameId: string): void => {
-      const host = hostFrameId === '' ? undefined : hostStates.get(hostFrameId);
+      // 遮挡是整条 iframe 链的事：外层被盖住，内层也跟着不可达
+      const verdict = hostFrameId === '' ? undefined : this.#occlusionOf(hostFrameId, hostStates);
       for (const node of raw.nodes) {
         // 全局序号必须由合并顺序决定，不能用各 frame 自己的 ref
         const globalIndex = nodes.length;
@@ -796,9 +872,14 @@ export class PageController {
           ...node,
           ref: formatBrowserRef(snapshotId, globalIndex),
           frame,
-          // 只在真被遮挡时才加这两个字段，避免每条节点都背两个假值
-          ...(host?.covered === true
-            ? { hostCovered: true, hostCoveredBy: host.coveredBy ?? '未知元素' }
+          // 只在真被遮挡时才加这些字段，避免每条节点都背几个假值
+          ...(verdict?.covered === true
+            ? {
+                hostCovered: true,
+                hostCoveredBy: verdict.coveredBy ?? '未知元素',
+                // 遮挡发生在祖先层时，和节点自己的 frame 不是一个 —— 调用方需要知道盖的是哪一层
+                ...(verdict.atFrame !== undefined ? { hostCoveredAt: verdict.atFrame } : {}),
+              }
             : {}),
         });
       }
@@ -898,13 +979,14 @@ export class PageController {
       const frameEntry = [...this.#frameSessions.values()].find((item) => item.frameId.slice(0, 8) === target.frame);
       if (frameEntry !== undefined) {
         const hosts = await this.#frameHostStates();
-        const host = hosts.get(frameEntry.frameId);
-        if (host?.covered === true) {
-          throw new CdpError(
-            'OCCLUDED',
-            `元素所在的跨站 iframe 被父文档的 ${host.coveredBy ?? '未知元素'} 遮挡，点击不会到达；` +
-              '请先关闭浮层，或用 force=true 明确承担点空的风险',
-          );
+        // 沿 iframe 链一路往上查：外层被盖住，内层同样点不到
+        const verdict = this.#occlusionOf(frameEntry.frameId, hosts);
+        if (verdict.covered) {
+          const where =
+            verdict.atFrame !== undefined && verdict.atFrame !== target.frame
+              ? `外层 iframe ${verdict.atFrame} 被 ${verdict.coveredBy ?? '未知元素'} 遮挡，嵌套在其中的 frame ${target.frame} 同样不可达`
+              : `元素所在的跨站 iframe 被父文档的 ${verdict.coveredBy ?? '未知元素'} 遮挡`;
+          throw new CdpError('OCCLUDED', `${where}，点击不会到达；请先关闭浮层，或用 force=true 明确承担点空的风险`);
         }
       }
     }

@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-01 · 版本 v0.18.0
+> 最后更新：2026-12-01 · 版本 v0.19.0
 
 ## 根目录
 
@@ -81,6 +81,11 @@
 |---|---|
 | `smoke.mjs` | P0 12 项冒烟（真实 MCP stdio 客户端 + HTTP `/health`） |
 | `smoke-bridge.mjs` | CL-002 6 项桥冒烟（真机 pwsh + gate 贯通） |
+| `smoke-cdp.mjs` | CDP 通道冒烟（headless，不联网） |
+| `smoke-oopif.mjs` | 跨站 iframe 冒烟（本地双栈 server，含遮挡） |
+| `smoke-browser-fs.mjs` | 嵌套 OOPIF + 上传/下载 + 遮挡传递（headless） |
+| `smoke-desktop.mjs` / `smoke-plan.mjs` / `smoke-tune.mjs` | 真机 GUI 冒烟（UIA / 计划 / 调优，`check:gui`） |
+| `smoke-uia-events.mjs` / `smoke-recorder.mjs` | 真机 GUI 冒烟（原生事件 / 录制回放） |
 | `verify-doc-api.mjs` | 45 个关键 API 文档-代码一致性门禁 |
 
 ## `examples/`
@@ -105,3 +110,4 @@
 | `03-verification/TEST-REPORT-v0.1.0.md` | Phase 4 | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/USER-GUIDE.md` | Phase 6 | ✅ |
+| `changes/CL-003.md` … `CL-025.md` | Phase 7（按 CL 的实现记录） | ✅ |

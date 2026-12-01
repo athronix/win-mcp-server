@@ -16,6 +16,7 @@
 | 服务端等待（UIA / CDP） | agent-desktop `wait` | CL-015 |
 | 跨请求 watch | agent-desktop | CL-017 |
 | 遮挡检查（元素级 + 跨 frame） | agent-browser | CL-018 / CL-022 |
+| 遮挡传递（外层被盖 → 内层不可达，含 `hostCoveredAt`） | 无参考 | CL-025 |
 | 批量动作 / 同源 iframe | FlaUI-MCP / BrowserSkill | CL-018 |
 | 跨站 iframe（OOPIF，含嵌套） | playwright-mcp / chrome-devtools-mcp | CL-019 / CL-024 |
 | UIA 原生事件（结构 / 焦点 / 属性） | 无参考（生态里都用轮询） | CL-020 / CL-021 |
@@ -26,7 +27,6 @@
 
 | 项 | 说明 |
 |---|---|
-| 嵌套层的父文档遮挡检测 | `hostCovered` 目前只对第一层 OOPIF 生效 |
 | 录制含窗口切换 / IME 组字 | 跨应用流程要先手动置前；中文输入法打出的字录不到 |
 | 上传内容校验 | 只校验路径，不校验类型/大小 |
 | 下载登录态跳转 | 需要登录的链接要先在页面里登录 |

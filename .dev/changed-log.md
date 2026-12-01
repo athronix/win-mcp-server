@@ -2,6 +2,19 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-025 嵌套 iframe 的遮挡传递（v0.19.0）
+
+| 项 | 内容 |
+|---|---|
+| 修的问题 | `hostCovered` 只对第一层 OOPIF 生效；第二层宿主 iframe 在主文档里根本找不到 |
+| 根因 | 遮挡检测只在主文档跑 `FRAME_HOST_SCRIPT`；C 的宿主 iframe 住在 B 的文档里 |
+| 改法 | `#frameHostStates` 按 `parentSessionId` 分组、逐组在对应文档求值（`used` 集合也改为每组独立） |
+| 传递语义 | 新增 `#occlusionOf`：沿 parent chain 走到主文档，从最外层往里查，外层被盖住内层一并不可达 |
+| 新增字段 | 快照节点加 `hostCoveredAt`（遮挡实际发生在哪一层 frameId 前 8 位）；`act` 错误文案区分"自己这层被盖"与"外层被盖导致嵌套不可达" |
+| 关键取舍 | 父 frame 求值失败时**整组跳过**：判不了 ≠ 遮挡，宁可漏报也不阻断动作 |
+| 踩坑 | 把外层 iframe 从 300×150 改到 600×400 后，兄弟 `<button>` 被 inline 基线拉到 y=500 掉出窗口 → `elementFromPoint` 返回 null → 误报 OCCLUDED；`display:block` 即解 |
+| 验证 | 371 tests / 31 files（新增 `cdp-occlusion.test.ts` 7 条）；smoke:browser-fs 23/23；smoke:oopif 14/14 |
+
 ## CL-024 嵌套 OOPIF + 文件上传/下载（v0.18.0）
 
 | 项 | 内容 |

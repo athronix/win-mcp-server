@@ -28,15 +28,27 @@ const PAGE = `<!doctype html><html><body>
 <h1>Host</h1>
 <input id=f type=file aria-label="pick" multiple>
 <button id=btn>not a file input</button>
-<input aria-label="cover"><div id=veil style="display:none"></div>
+<input aria-label="cover"><div id=veil style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:99"></div>
 <a id=dl href="/sample.txt" download="sample.txt">download sample</a>
 <button id=nodl>no download</button>
-<iframe id=a src="http://localhost:PORT/lvl1"></iframe>
+<iframe id=a src="http://localhost:PORT/lvl1" style="display:block;width:600px;height:400px;border:0"></iframe>
 </body></html>`;
 
-const LVL1 = `<!doctype html><html><body>
-<button id=lvl1>lvl1 button</button>
-<iframe id=b src="http://127.0.0.1:PORT/lvl2"></iframe>
+const LVL1 = `<!doctype html><html><body style="margin:0">
+<div style="position:relative;z-index:20;height:60px">
+  <button id=lvl1toggle>toggle veil</button>
+  <button id=lvl1>lvl1 button</button>
+</div>
+<div style="position:absolute;left:0;top:80px;width:400px;height:200px">
+  <iframe id=b src="http://127.0.0.1:PORT/lvl2" style="width:100%;height:100%;border:0"></iframe>
+  <div id=lvl1veil style="display:none;position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.3);z-index:9"></div>
+</div>
+<script>
+  document.getElementById('lvl1toggle').addEventListener('click', () => {
+    const veil = document.getElementById('lvl1veil');
+    veil.style.display = veil.style.display === 'block' ? 'none' : 'block';
+  });
+</script>
 </body></html>`;
 
 const LVL2 = `<!doctype html><html><body>
@@ -193,6 +205,115 @@ try {
   );
 
   if (existsSync(insideFile)) readFileSync(insideFile);
+
+  // ---------- CL-025：嵌套层的遮挡（宿主 iframe 在父 frame 的文档里） ----------
+  const outerFrame = oopifs.find((f) => !oopifs.some((p) => p.frameId === f.parentId));
+  const innerFrame = oopifs.find((f) => f.frameId !== outerFrame?.frameId);
+  const outerId = String(outerFrame?.frameId ?? '').slice(0, 8);
+  const innerId = String(innerFrame?.frameId ?? '').slice(0, 8);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // 在**第二层文档**里点亮浮层，盖住第三层 iframe（主文档完全看不到这层浮层）
+  const snapA = await handlerOf('browser.cdp.snapshot')({ maxNodes: 500 }, ctx('L1'));
+  const toggle = snapA.data.nodes.find((n) => n.name === 'toggle veil');
+  let toggled = '';
+  try {
+    await handlerOf('browser.cdp.act')({ ref: toggle.ref, action: 'click' }, ctx('L2'));
+    toggled = 'ok';
+  } catch (e) {
+    toggled = `${e.toolError?.code ?? e.code}: ${String(e.message).slice(0, 60)}`;
+  }
+  check('BF-15', '能在第二层文档里点亮浮层', toggled === 'ok', toggled);
+  await sleep(200);
+
+  const snapB = await handlerOf('browser.cdp.snapshot')({ maxNodes: 500 }, ctx('L1'));
+  const deepCovered = snapB.data.nodes.find((n) => n.name === 'deep button');
+  check(
+    'BF-16',
+    '父 frame 文档里的浮层盖住内层 iframe → 内层节点标 hostCovered（CL-024 的遗留）',
+    deepCovered?.hostCovered === true && String(deepCovered?.hostCoveredBy ?? '').includes('lvl1veil'),
+    `covered=${String(deepCovered?.hostCovered)} by=${String(deepCovered?.hostCoveredBy)} at=${String(deepCovered?.hostCoveredAt)}`,
+  );
+  check(
+    'BF-17',
+    'hostCoveredAt 指向内层 frame 自己（遮挡就发生在它身上）',
+    String(deepCovered?.hostCoveredAt ?? '') === innerId,
+    `at=${String(deepCovered?.hostCoveredAt)} 期望=${innerId}`,
+  );
+
+  let nestedDenied = '';
+  try {
+    await handlerOf('browser.cdp.act')({ ref: deepCovered.ref, action: 'click' }, ctx('L2'));
+  } catch (e) {
+    nestedDenied = e.toolError?.code ?? e.code ?? '';
+  }
+  check('BF-18', '嵌套层遮挡时 act → OCCLUDED', nestedDenied === 'OCCLUDED', nestedDenied);
+
+  let nestedForced = '';
+  try {
+    const out = await handlerOf('browser.cdp.act')({ ref: deepCovered.ref, action: 'click', force: true }, ctx('L2'));
+    nestedForced = String(out.data.via);
+  } catch (e) {
+    nestedForced = `${e.toolError?.code ?? e.code}: ${String(e.message).slice(0, 60)}`;
+  }
+  check('BF-19', '嵌套层 force=true 仍可跳过', nestedForced === 'element.click', nestedForced);
+
+  // 关掉浮层恢复（ref 属于最近一次快照，snapA 的已经过期）
+  const toggle2 = snapB.data.nodes.find((n) => n.name === 'toggle veil');
+  await handlerOf('browser.cdp.act')({ ref: toggle2.ref, action: 'click' }, ctx('L2')).catch(() => undefined);
+  await sleep(200);
+  const snapC = await handlerOf('browser.cdp.snapshot')({ maxNodes: 500 }, ctx('L1'));
+  const deepClear = snapC.data.nodes.find((n) => n.name === 'deep button');
+  let clearClick = '';
+  try {
+    const out = await handlerOf('browser.cdp.act')({ ref: deepClear.ref, action: 'click' }, ctx('L2'));
+    clearClick = String(out.data.via);
+  } catch (e) {
+    clearClick = `${e.toolError?.code ?? e.code}: ${String(e.message).slice(0, 60)}`;
+  }
+  check(
+    'BF-20',
+    '关掉浮层后恢复（节点不再带 hostCovered 且可点）',
+    deepClear?.hostCovered === undefined && clearClick === 'element.click',
+    `covered=${String(deepClear?.hostCovered)} click=${clearClick}`,
+  );
+
+  // ---------- 传递遮挡：主文档浮层盖住**外层** iframe，内层一并不可达 ----------
+  await handlerOf('browser.cdp.eval')(
+    { expression: "document.getElementById('veil').style.display='block'" },
+    ctx('L3'),
+  );
+  await sleep(200);
+  const snapD = await handlerOf('browser.cdp.snapshot')({ maxNodes: 500 }, ctx('L1'));
+  const deepTransitive = snapD.data.nodes.find((n) => n.name === 'deep button');
+  check(
+    'BF-21',
+    '主文档浮层盖住外层 iframe → 内层节点也算遮挡',
+    deepTransitive?.hostCovered === true,
+    `covered=${String(deepTransitive?.hostCovered)} by=${String(deepTransitive?.hostCoveredBy)}`,
+  );
+  check(
+    'BF-22',
+    '传递遮挡的 hostCoveredAt 指向被盖的那一层（外层）',
+    String(deepTransitive?.hostCoveredAt ?? '') === outerId,
+    `at=${String(deepTransitive?.hostCoveredAt)} 期望=${outerId}`,
+  );
+  let transitiveMsg = '';
+  try {
+    await handlerOf('browser.cdp.act')({ ref: deepTransitive.ref, action: 'click' }, ctx('L2'));
+  } catch (e) {
+    transitiveMsg = `${e.toolError?.code ?? e.code}: ${String(e.message)}`;
+  }
+  check(
+    'BF-23',
+    '传递遮挡的错误信息说清"外层挡住了、内层不可达"',
+    transitiveMsg.includes('OCCLUDED') && transitiveMsg.includes('嵌套'),
+    transitiveMsg.slice(0, 100),
+  );
+  await handlerOf('browser.cdp.eval')(
+    { expression: "document.getElementById('veil').style.display='none'" },
+    ctx('L3'),
+  );
 } finally {
   for (const file of cleanup) {
     try {

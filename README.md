@@ -22,13 +22,13 @@ Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP ser
 npm install
 npm run build
 
-npm test                  # 364 条单元/集成测试（含真机 AST）
+npm test                  # 371 条单元/集成测试（含真机 AST）
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
 npm run smoke:bridge      # 6 项 pwsh 桥 + AST
 npm run smoke:desktop     # 18 项 UIA 语义树 / ref / 门控 / watch / batch
 npm run smoke:cdp         # 20 项 CDP（headless，不联网）
 npm run smoke:oopif       # 14 项跨站 iframe（headless，本地双栈 server）
-npm run smoke:browser-fs  # 14 项嵌套 OOPIF + 上传下载（headless）
+npm run smoke:browser-fs  # 23 项嵌套 OOPIF + 上传下载 + 遮挡传递（headless）
 npm run smoke:uia-events  # 12 项 UIA 原生事件（真机，自己起关 notepad）
 npm run smoke:plan        # 16 项 winget 计划 + 注册表备份回滚
 npm run smoke:tune        # 12 项资源调优快照与回滚
@@ -59,7 +59,7 @@ node examples/demo-server.mjs --http 8765   # HTTP + /health
 | `win-apps` | `node packages/servers/dist/apps/bin.js` | 8 | ✅ v0.10.0（plan/apply） |
 | `win-resource` | `node packages/servers/dist/resource/bin.js` | 9 | ✅ v0.11.0（含调优回滚） |
 | `win-desktop` | `node packages/servers/dist/desktop/bin.js` | 17 | ✅ v0.17.0（UIA + 键鼠 + 门控 + wait/watch/batch/events/录制回放） |
-| `win-browser` | `node packages/servers/dist/browser/bin.js` | 21 | ✅ v0.18.0（书签 + CDP + 嵌套 OOPIF + 上传下载） |
+| `win-browser` | `node packages/servers/dist/browser/bin.js` | 21 | ✅ v0.19.0（书签 + CDP + 嵌套 OOPIF + 遮挡传递 + 上传下载） |
 
 system 能力：`system.info.get`、`service.list/control`、`process.list/terminate`、`eventlog.query`、`task.list`、`registry.read/write`、`startup.list`、`network.get`。
 只读全部 L0 直放；服务控制/结束进程/写注册表为 L2，走审批；受保护进程与 HKLM 写由策略直拒。
