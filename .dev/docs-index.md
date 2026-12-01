@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.15.0 · 最后更新：2026-11-30
+> 文档版本：v0.16.0 · 最后更新：2026-12-01
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 
 ## Phase 1 调研
@@ -51,6 +51,8 @@
 | `docs/changes/CL-016.md` | CDP attach / 服务调优项 / 精确已装检测 | ✅ |
 | `docs/changes/CL-017.md` | 跨请求 watch + UIA 事件订阅负结果 | ✅ |
 | `docs/changes/CL-018.md` | 遮挡检查 / 批量动作 / 同源 iframe（含查证表） | ✅ |
+| `docs/changes/CL-019.md` | 跨站 iframe（OOPIF）三个实测结论 + 边界 | ✅ |
+| `docs/changes/CL-020.md` | UIA 原生事件（含 CL-017 更正） | ✅ |
 
 ## 仓库根
 

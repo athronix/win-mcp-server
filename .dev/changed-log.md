@@ -2,6 +2,26 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-019 跨站 iframe（OOPIF）（v0.16.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增能力 | 无新增（`browser.cdp.snapshot/act/wait/frames` 语义扩展） |
+| 关键设计 | autoAttach 必须在 **page session** 上开；`Page.getFrameTree` 看不到 OOPIF，要靠 `Target.getTargets`；ref 合并成全局序号 + `#refMap` 透明路由 |
+| 修复缺陷 | `Page.getFrameTree` 判断 OOPIF 永远为 0；settle 逻辑失效 |
+| 边界 | 跨 frame 遮挡检测不完整（elementFromPoint 只在所属文档内）；跨 frame depth 不成树 |
+| 验证 | 327 测试 / 27 文件；smoke:oopif 10/10 |
+
+## CL-020 UIA 原生事件（v0.16.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增能力 | `desktop.ui.events`(L0)；desktop 域共 14 个 |
+| 新模块 | `core/desktop/uia-events.ts`、`ps/uia-event-agent.ps1` |
+| 关键发现 | `DoEvents()` 不是消息循环，`Application.Run()` 才是（推翻 CL-017 的负结果） |
+| 踩坑 | Add-Type 覆盖默认引用集（Console CS0103 / Dictionary CS0246）→ 改零依赖实现；焦点事件 sender 常为 null；任务栏按钮无 Window 祖先 |
+| 验证 | smoke:uia-events 9/9（hits=76 pushed=25 suppressed=13） |
+
 ## CL-018 动作前置检查 + 批量动作 + 同源 iframe（v0.15.0）
 
 | 项 | 内容 |
