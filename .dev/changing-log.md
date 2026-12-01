@@ -17,16 +17,16 @@
 | 跨请求 watch | agent-desktop | CL-017 |
 | 遮挡检查（元素级 + 跨 frame） | agent-browser | CL-018 / CL-022 |
 | 批量动作 / 同源 iframe | FlaUI-MCP / BrowserSkill | CL-018 |
-| 跨站 iframe（OOPIF） | playwright-mcp / chrome-devtools-mcp | CL-019 |
+| 跨站 iframe（OOPIF，含嵌套） | playwright-mcp / chrome-devtools-mcp | CL-019 / CL-024 |
 | UIA 原生事件（结构 / 焦点 / 属性） | 无参考（生态里都用轮询） | CL-020 / CL-021 |
 | 操作录制与语义重放 | 无参考 | CL-023 |
+| 浏览器文件上传 / 下载 | 无参考（B+ 路径策略） | CL-024 |
 
 ## 仍待补（需要时再做）
 
 | 项 | 说明 |
 |---|---|
-| 录制含窗口切换 | 现在只记点击/按键，跨应用流程要先手动置前 |
-| IME 组字录制 | `MapVirtualKey` 拿不到中文输入法的字 |
-| PropertyChanged 自定义属性 | 只订了 6 个常用属性 |
-| 浏览器文件上传/下载 | CDP 侧未做 |
-| OOPIF 嵌套层级 | `Target.getTargets` 不返回父子关系 |
+| 嵌套层的父文档遮挡检测 | `hostCovered` 目前只对第一层 OOPIF 生效 |
+| 录制含窗口切换 / IME 组字 | 跨应用流程要先手动置前；中文输入法打出的字录不到 |
+| 上传内容校验 | 只校验路径，不校验类型/大小 |
+| 下载登录态跳转 | 需要登录的链接要先在页面里登录 |

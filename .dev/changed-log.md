@@ -2,6 +2,20 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-024 嵌套 OOPIF + 文件上传/下载（v0.18.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增能力 | `browser.cdp.upload`(L2) / `download`(L2) / `downloads`(L0)；browser 域共 21 个 |
+| 新模块 | `servers/browser/fs.ts`（路径策略）、`page.upload`、`runtime.download/listDownloads` |
+| 嵌套 OOPIF | `fromSessionId` 就是父级；之前当过滤条件丢掉 → 改为接受已知 session + 递归开 autoAttach；detach 时整棵子树摘除 |
+| 路径策略 | B+：默认目录（用户目录/临时目录、%LOCALAPPDATA%\win-mcp\downloads）放行，越界需 `allowOutsideDefault`；比较必须带分隔符（防 C://Users//ab 判成 C://Users//a 之内） |
+| 关键设计 | 上传用 objectId 而非 nodeId（跟随 session，OOPIF 也能用）；下载分两段判定（先等 willBegin 再等 completed），三种结果分开表达 |
+| 录制作用域 | 补 `handle` 参数（钩子按窗口过滤，键盘按前台窗口）：不传是全桌面，会把用户无关操作也录进去 |
+| 踩坑 | 冒烟里 `name.includes()` 先命中 body（body 的 name 含整页文本）导致点错元素 |
+| 冒烟分档 | `check` 只跑 headless（稳定）；`check:gui` 跑真机 GUI 冒烟 |
+| 验证 | 364 tests / 30 files；smoke:browser-fs 14/14 |
+
 ## CL-021 UIA 属性事件（v0.17.0）
 
 | 项 | 内容 |
