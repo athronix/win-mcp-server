@@ -22,10 +22,16 @@ Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP ser
 npm install
 npm run build
 
-npm test              # 139 条单元/集成测试（含真机 AST）
-npm run smoke         # 12 项分级/审批冒烟（真实 MCP 客户端）
-npm run smoke:bridge  # 6 项 PowerShell 桥冒烟（真机 pwsh）
-npm run check         # build + typecheck + test + 两个冒烟 + 文档门禁
+npm test                  # 327 条单元/集成测试（含真机 AST）
+npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
+npm run smoke:bridge      # 6 项 pwsh 桥 + AST
+npm run smoke:desktop     # 18 项 UIA 语义树 / ref / 门控 / watch / batch
+npm run smoke:cdp         # 20 项 CDP（headless，不联网）
+npm run smoke:oopif       # 10 项跨站 iframe（headless，本地双栈 server）
+npm run smoke:uia-events  # 9 项 UIA 原生事件（真机，自己起关 notepad）
+npm run smoke:plan        # 16 项 winget 计划 + 注册表备份回滚
+npm run smoke:tune        # 12 项资源调优快照与回滚
+npm run check             # 以上全部 + 文档门禁
 ```
 
 跑一个演示 server（不执行任何真实系统写操作）：
@@ -47,8 +53,8 @@ node examples/demo-server.mjs --http 8765   # HTTP + /health
 | `win-shell` | `node packages/servers/dist/shell/bin.js` | 4 | ✅ v0.4.0 |
 | `win-apps` | `node packages/servers/dist/apps/bin.js` | 8 | ✅ v0.10.0（plan/apply） |
 | `win-resource` | `node packages/servers/dist/resource/bin.js` | 9 | ✅ v0.11.0（含调优回滚） |
-| `win-desktop` | `node packages/servers/dist/desktop/bin.js` | 13 | ✅ v0.15.0（UIA + 键鼠 + 门控 + wait/watch/batch） |
-| `win-browser` | `node packages/servers/dist/browser/bin.js` | 18 | ✅ v0.15.0（书签 + CDP + wait + attach + frames/batch） |
+| `win-desktop` | `node packages/servers/dist/desktop/bin.js` | 14 | ✅ v0.16.0（UIA + 键鼠 + 门控 + wait/watch/batch/events） |
+| `win-browser` | `node packages/servers/dist/browser/bin.js` | 18 | ✅ v0.16.0（书签 + CDP + OOPIF 跨站 iframe） |
 
 system 能力：`system.info.get`、`service.list/control`、`process.list/terminate`、`eventlog.query`、`task.list`、`registry.read/write`、`startup.list`、`network.get`。
 只读全部 L0 直放；服务控制/结束进程/写注册表为 L2，走审批；受保护进程与 HKLM 写由策略直拒。
@@ -110,6 +116,8 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-016 | CDP attach 复用登录态 + 服务类调优项 + winget 精确已装检测 | ✅ |
 | CL-017 | 跨请求 watch（arm/status）+ 移除会卡死的事件/渲染宿主探测 | ✅ |
 | CL-018 | 动作前置检查（遮挡）+ 批量动作 + 同源 iframe | ✅ |
+| CL-019 | 跨站 iframe（OOPIF）：独立 session + 全局 ref 映射 | ✅ |
+| CL-020 | UIA 原生事件（`Application.Run()` 消息泵 + 行协议） | ✅ |
 
 ## 文档
 

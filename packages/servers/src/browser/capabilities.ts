@@ -202,7 +202,10 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       name: 'DOM 语义快照',
       description:
         '把当前页面折叠成带 ref 的语义节点列表（role/name/value/states/actions/bounds）。ref 形如 @b3:e12，' +
-        '只在本次快照内有效；导航或 DOM 重建后必须重新快照。只读 L1。',
+        '只在本次快照内有效；导航或 DOM 重建后必须重新快照。只读 L1。' +
+        '同源 iframe 内联展开；**跨站 iframe（OOPIF）也会合并进来**，其节点带 frame 字段（短 id），' +
+        'ref 可直接用于 act。跨 frame 的 depth 不成树，按 frame 分组看；oopifFrames 是合并成功的个数，' +
+        'blockedFrames 是真正操作不了的（附着/求值失败）。',
       risk: 'L1',
       idempotent: true,
       timeoutMs: 30_000,
@@ -228,7 +231,9 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       description:
         '对快照 ref 执行 click/setValue/focus/scrollIntoView/getText/selectOption/submit（L2 需审批）。' +
         'expect 是动作前的字面断言（≤16 条）：页面已变就 fail 而不是照着旧 ref 乱点。' +
-        '结果带 via 说明用了哪条路径（element.click / value-setter ...）。',
+        '结果带 via 说明用了哪条路径（element.click / value-setter ...），frame 说明元素在哪个跨站 iframe 里（空=主文档）。' +
+        '**遮挡检测的边界**：elementFromPoint 只在元素所属文档内判定，主文档的浮层盖住整个 iframe 时检测不到——' +
+        '那种情况表现为点击"成功"但页面无反应，需要先 snapshot 看遮挡元素。',
       risk: 'L2',
       destructive: true,
       timeoutMs: 40_000,
@@ -273,8 +278,8 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       id: 'browser.cdp.frames',
       name: 'frame 列表',
       description:
-        '列出页面 frame 树（frameId/父 id/url/是否同源），只读 L0。同源 iframe 的元素已由 snapshot 内联展开；' +
-        '跨域 iframe 需要切换执行上下文，本版本只列出不操作（snapshot 的 blockedFrames 会给出数量）。',
+        '列出页面 frame 树（frameId/父 id/url/是否同源/是否 OOPIF/是否可操作），只读 L0。' +
+        'operable 才是关键：主文档、同源内联 iframe、已附着的跨站 iframe 都能用 ref 操作；operable=false 是真正的盲区。',
       risk: 'L0',
       idempotent: true,
       timeoutMs: 20_000,

@@ -168,6 +168,8 @@ describe('页面控制器（假客户端）', () => {
       'Target.attachToTarget',
       'Page.enable',
       'Runtime.enable',
+      // CL-019：page session 上开 autoAttach，跨站 iframe 才会以独立 target 冒出来
+      'Target.setAutoAttach',
     ]);
   });
 
@@ -235,6 +237,21 @@ describe('页面控制器（假客户端）', () => {
         calls.push(expression.slice(0, 80));
         if (expression.includes('const conditions')) {
           return { result: { value: { ok: false, failures: ['e1: 文本不含 "x"'] } } };
+        }
+        if (expression.includes('__wmcGen')) {
+          return {
+            result: {
+              value: {
+                nodes: [
+                  { ref: 0, role: 'button', name: 'A', depth: 0, states: [], actions: ['click'], value: '', bounds: null, tag: 'button', id: 'a' },
+                  { ref: 1, role: 'text', name: 'B', depth: 0, states: [], actions: [], value: '', bounds: null, tag: 'span', id: 'b' },
+                ],
+                truncated: false,
+                url: 'u',
+                title: 't',
+              },
+            },
+          };
         }
         return { result: { value: { ok: true, nodes: [], url: 'u', title: 't' } } };
       }
@@ -327,6 +344,20 @@ describe('动作前置检查（遮挡/可见/禁用）', () => {
         const expression = String(params['expression'] ?? '');
         expressions.push(expression);
         if (expression.includes('const declared')) return { result: { value: actResult } };
+        if (expression.includes('__wmcGen')) {
+          return {
+            result: {
+              value: {
+                nodes: [
+                  { ref: 0, role: 'button', name: 'Covered', depth: 0, states: [], actions: ['click'], value: '', bounds: null, tag: 'button', id: 'covered' },
+                ],
+                truncated: false,
+                url: 'u',
+                title: 't',
+              },
+            },
+          };
+        }
         if (expression.includes('__wmcRefs')) {
           return { result: { value: { ok: true, tag: 'button', text: 'OK' } } };
         }

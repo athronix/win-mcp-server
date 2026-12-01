@@ -5,6 +5,7 @@ import {
   createBridgeControlIo,
   createSpawnConsentRunner,
   createSpawnIndicator,
+  collectUiaEvents,
   remoteErrorToToolError,
   type CapabilitySpec,
   type PowerShellBridge,
@@ -478,6 +479,58 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
               num(params.timeoutMs, 10_000) + 10_000,
             ),
           ),
+        };
+      },
+    },
+    {
+      id: 'desktop.ui.events',
+      name: '采集 UIA 原生事件',
+      description:
+        '订阅一段时间内的 UIA 真实事件（结构变化 + 焦点变化）并返回列表，只读 L0。' +
+        '这是**轮询结构上做不到**的能力：存活几百毫秒的 toast / 提示条 / 一闪而过的进度框，' +
+        '250ms 轮询会直接漏掉，事件能抓到；也能看到变化顺序，用来排查"点了为什么没反应"。' +
+        '事件来自独立 STA 进程的 Application.Run() 消息泵（桥的 MTA 线程拿不到回调，已实测），' +
+        '因此有约 2 秒启动开销：durationMs 低于 1 秒基本全是启动成本。' +
+        '同一 (窗口,角色,名称,变化类型) 120ms 内只报一次，suppressed 给出被节流的数量。',
+      risk: 'L0',
+      idempotent: true,
+      timeoutMs: 75_000,
+      inputSchema: {
+        durationMs: z.number().int().min(100).max(30000).optional().describe('观察时长，默认 3000'),
+        handle: z.number().int().optional().describe('只看这个窗口内的事件；省略或 0 = 全桌面'),
+        roles: z.array(z.string()).max(20).optional().describe('只要这些角色，如 ["window","text"]'),
+        textContains: z.string().optional().describe('名称必须包含该子串（不区分大小写）'),
+        maxEvents: z.number().int().min(1).max(500).optional().describe('最多条数，默认 200'),
+        events: z.array(z.enum(['structure', 'focus'])).max(2).optional().describe('订阅哪些事件源，默认两者'),
+      },
+      async handler(params) {
+        const durationMs = num(params.durationMs, 3000);
+        const batch = await collectUiaEvents({
+          durationMs,
+          handle: num(params.handle, 0),
+          ...(Array.isArray(params.roles) ? { roles: params.roles as string[] } : {}),
+          ...(typeof params.textContains === 'string' ? { textContains: params.textContains } : {}),
+          maxEvents: num(params.maxEvents, 200),
+          ...(Array.isArray(params.events) ? { events: params.events as ('structure' | 'focus')[] } : {}),
+        });
+
+        if (batch.unavailableReason !== undefined) {
+          throw new ToolFailure(
+            'PROVIDER_UNAVAILABLE',
+            `${batch.unavailableReason}；可用 desktop.ui.watch 或 desktop.ui.wait 作为替代（它们是轮询，抓不到瞬态）`,
+            { subscriptions: batch.subscriptions },
+          );
+        }
+
+        return {
+          data: batch,
+          ...(batch.events.length === 0
+            ? {
+                warnings: [
+                  `观察 ${batch.elapsedMs}ms 内没有匹配事件（UIA 原始推送 ${batch.hits} 条都被过滤/节流掉，或这段时间界面确实没变）`,
+                ],
+              }
+            : {}),
         };
       },
     },

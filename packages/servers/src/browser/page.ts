@@ -21,6 +21,22 @@ export interface CdpNode {
   bounds: { x: number; y: number; width: number; height: number } | null;
   tag: string;
   id: string;
+  /**
+   * 所属跨站 iframe 的短 id（空字符串 = 主文档）。
+   * 只在合并了 OOPIF 的快照里出现；跨 frame 的 depth 不成树，按本字段分组看。
+   */
+  frame?: string;
+}
+
+/** 一个 OOPIF（跨站 iframe）的执行上下文 */
+export interface FrameSessionInfo {
+  /** OOPIF 的 targetId，在 Chromium 里就是 frameId */
+  frameId: string;
+  /** 该 frame 独立 target 的 sessionId */
+  sessionId: string;
+  url: string;
+  /** 是否成功在快照中合并过（失败过就不再尝试，避免每次快照都等超时） */
+  snapshotFailed: boolean;
 }
 
 export interface SnapshotResult {
@@ -30,8 +46,10 @@ export interface SnapshotResult {
   nodes: CdpNode[];
   nodeCount: number;
   truncated: boolean;
-  /** 跨域 iframe 数量（同源已内联展开，跨域需 frame 切换，本版本不支持） */
+  /** 跨域 iframe 中**操作不了**的数量（附着失败 / 求值失败） */
   blockedFrames: number;
+  /** 成功合并进本次快照的跨站 iframe 数量（其节点带 frame 字段） */
+  oopifFrames: number;
   capturedAt: string;
   refHint: string;
 }
@@ -337,6 +355,11 @@ const EXPECT_SCRIPT = (conditions: { index: number; condition: Omit<ExpectCondit
 })()
 `;
 
+interface FrameTreeNode {
+  frame: { id: string; parentId?: string; url: string; name?: string; securityOrigin?: string };
+  childFrames?: FrameTreeNode[];
+}
+
 interface EvaluationResult {
   result?: { value?: unknown; description?: string };
   exceptionDetails?: { text?: string; exception?: { description?: string } };
@@ -348,6 +371,20 @@ export class PageController {
   readonly targetId: string;
   #snapshotSeq = 0;
   #url = '';
+  /** 跨站 iframe（OOPIF）：frameId -> 独立 session */
+  readonly #frameSessions = new Map<string, FrameSessionInfo>();
+  /**
+   * 全局 ref 序号 -> 真实执行位置。
+   *
+   * 对调用方 ref 仍是 `@b3:e12`，但 e12 是**合并后**的全局序号；
+   * 真正的 localIndex 是各自 frame 内 __wmcRefs 的下标。
+   * 这样跨 frame 操作对上层完全透明。
+   */
+  #refMap = new Map<number, { sessionId: string; localIndex: number; frame: string }>();
+  #oopifAttached = 0;
+  #oopifDetached = 0;
+  /** 已确认本页面没有跨域子 frame，避免每次快照都查 frameTree */
+  #noCrossOriginFrame = false;
 
   private constructor(client: CdpClient, sessionId: string, targetId: string) {
     this.#client = client;
@@ -360,7 +397,91 @@ export class PageController {
     const page = new PageController(client, attached.sessionId, targetId);
     await page.#client.send('Page.enable', {}, { sessionId: page.#sessionId });
     await page.#client.send('Runtime.enable', {}, { sessionId: page.#sessionId });
+    await page.#enableOopifAutoAttach();
     return page;
+  }
+
+  /**
+   * 让跨站 iframe 以独立 target 自动附着。
+   *
+   * 这里有两个必须同时满足的条件，实测记录：
+   *  1. `flatten: true` —— 不 flatten 的话新 target 要单独开 WebSocket，没法复用连接；
+   *  2. autoAttach 是**按 session 层级**生效的。只在 root session 上开，只能收到
+   *     直接子 target（page / service_worker）；OOPIF 是 **page 的子 target**，
+   *     必须在 page session 上再开一次才会冒出来。
+   *
+   * `waitForDebuggerOnStart: false` 是故意的：true 会让 iframe 停在启动前，
+   * 必须在另一个 session 里手动 runIfWaitingForDebugger，多一个失败点而没收益。
+   */
+  async #enableOopifAutoAttach(): Promise<void> {
+    this.#client.on('Target.attachedToTarget', (params, fromSessionId) => {
+      // 只接管本 page 的子 target，别的 tab 的 iframe 与我们无关
+      if (fromSessionId !== this.#sessionId) return;
+      const info = (params['targetInfo'] ?? {}) as Record<string, unknown>;
+      if (info['type'] !== 'iframe') return;
+      const frameId = String(info['targetId'] ?? info['id'] ?? '');
+      const sessionId = String(params['sessionId'] ?? '');
+      if (frameId === '' || sessionId === '') return;
+      this.#frameSessions.set(frameId, {
+        frameId,
+        sessionId,
+        url: String(info['url'] ?? ''),
+        snapshotFailed: false,
+      });
+      this.#oopifAttached += 1;
+    });
+
+    this.#client.on('Target.detachedFromTarget', (params, fromSessionId) => {
+      if (fromSessionId !== this.#sessionId) return;
+      const sessionId = String(params['sessionId'] ?? '');
+      for (const [frameId, frame] of this.#frameSessions) {
+        if (frame.sessionId === sessionId) {
+          this.#frameSessions.delete(frameId);
+          this.#oopifDetached += 1;
+          break;
+        }
+      }
+    });
+
+    try {
+      await this.#client.send(
+        'Target.setAutoAttach',
+        { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+        { sessionId: this.#sessionId, timeoutMs: 10_000 },
+      );
+    } catch {
+      // 老版本 / 受限环境不支持就算了：退化成"只操作主文档 + 跨域计数披露"
+    }
+  }
+
+  /**
+   * 等 OOPIF 附着完成。
+   *
+   * `Target.attachedToTarget` 是异步事件，导航刚结束就快照可能还没收到。
+   * 代价控制：只有"目前没有任何 OOPIF"且"页面确实有跨域子 frame"时才等，
+   * 一旦确认本页没有跨域 frame 就缓存结论，后续快照零额外开销。
+   */
+  async #settleOopif(): Promise<void> {
+    if (this.#frameSessions.size > 0 || this.#noCrossOriginFrame) return;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      // 注意：`Page.getFrameTree` **看不到**跨进程子 frame（实测只返回主文档那一个），
+      // 所以判断"有没有 OOPIF"只能用 Target.getTargets —— 它会把 iframe 列出来。
+      let count = 0;
+      try {
+        const listed = await this.#client.send<{ targetInfos?: { type?: string }[] }>('Target.getTargets', {});
+        count = (listed.targetInfos ?? []).filter((item) => item.type === 'iframe').length;
+      } catch {
+        return;
+      }
+
+      if (count === 0) {
+        this.#noCrossOriginFrame = true;
+        return;
+      }
+      if (this.#frameSessions.size > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
   }
 
   get sessionId(): string {
@@ -372,11 +493,16 @@ export class PageController {
   }
 
   async evaluate<T>(expression: string, timeoutMs = 20_000): Promise<T> {
+    return this.evaluateIn<T>(this.#sessionId, expression, timeoutMs);
+  }
+
+  /** 在指定 session（主文档或某个 OOPIF）里求值 */
+  private async evaluateIn<T>(sessionId: string, expression: string, timeoutMs = 20_000): Promise<T> {
     const raw =
       (await this.#client.send<EvaluationResult>(
         'Runtime.evaluate',
         { expression, returnByValue: true, awaitPromise: true, userGesture: true },
-        { sessionId: this.#sessionId, timeoutMs },
+        { sessionId, timeoutMs },
       )) ?? {};
     if (raw.exceptionDetails !== undefined) {
       const detail = raw.exceptionDetails.exception?.description ?? raw.exceptionDetails.text ?? '未知异常';
@@ -386,6 +512,10 @@ export class PageController {
   }
 
   async navigate(url: string, timeoutMs = 30_000): Promise<{ url: string; title: string }> {
+    // 导航会销毁所有 frame，旧 session 映射与 ref 全部作废
+    this.#frameSessions.clear();
+    this.#refMap.clear();
+    this.#noCrossOriginFrame = false;
     await this.#client.send('Page.navigate', { url }, { sessionId: this.#sessionId, timeoutMs });
     // 等 load 事件；超时不代表失败（可能是 SPA 长轮询），由调用方决定是否重试
     await new Promise<void>((resolve) => {
@@ -421,30 +551,91 @@ export class PageController {
       id: string;
       frame?: string;
     }
-    const raw =
-      (await this.evaluate<{
-        nodes: RawNode[];
-        truncated: boolean;
-        blockedFrames?: number;
-        url: string;
-        title: string;
-      }>(SNAPSHOT_SCRIPT(maxNodes, maxDepth))) ?? { nodes: [], truncated: false, url: '', title: '' };
+    interface RawSnapshot {
+      nodes: RawNode[];
+      truncated: boolean;
+      blockedFrames?: number;
+      url: string;
+      title: string;
+    }
+
+    // 导航刚结束时 OOPIF 可能还没 attach；没有这一步会"第一次快照看不到 iframe"
+    await this.#settleOopif();
+
+    const script = SNAPSHOT_SCRIPT(maxNodes, maxDepth);
+    const readFrame = async (sessionId: string): Promise<RawSnapshot> => {
+      const value = (await this.evaluateIn<RawSnapshot>(sessionId, script)) ?? ({} as RawSnapshot);
+      return {
+        nodes: Array.isArray(value.nodes) ? value.nodes : [],
+        truncated: value.truncated === true,
+        blockedFrames: typeof value.blockedFrames === 'number' ? value.blockedFrames : 0,
+        url: value.url ?? '',
+        title: value.title ?? '',
+      };
+    };
+
+    const main = await readFrame(this.#sessionId);
+
+    // 跨站 iframe：各自在独立 session 里跑同一脚本，然后按顺序拼成一份全局编号
+    const frameSnapshots: { frame: string; sessionId: string; raw: RawSnapshot }[] = [];
+    let oopifFailed = 0;
+    for (const frame of this.#frameSessions.values()) {
+      if (frame.snapshotFailed) {
+        oopifFailed += 1;
+        continue;
+      }
+      try {
+        const raw = await readFrame(frame.sessionId);
+        frameSnapshots.push({ frame: frame.frameId.slice(0, 8), sessionId: frame.sessionId, raw });
+      } catch {
+        // 渲染进程崩溃 / frame 已销毁：标记后不再重试，避免每次快照都白等
+        frame.snapshotFailed = true;
+        oopifFailed += 1;
+      }
+    }
 
     this.#snapshotSeq += 1;
     const snapshotId = this.#snapshotSeq;
-    const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : [];
-    this.#url = raw.url ?? '';
+    this.#url = main.url;
+
+    const refMap = new Map<number, { sessionId: string; localIndex: number; frame: string }>();
+    const nodes: SnapshotResult['nodes'] = [];
+    let truncated = main.truncated;
+
+    const merge = (raw: RawSnapshot, sessionId: string, frame: string): void => {
+      for (const node of raw.nodes) {
+        // 全局序号必须由合并顺序决定，不能用各 frame 自己的 ref
+        const globalIndex = nodes.length;
+        refMap.set(globalIndex, { sessionId, localIndex: node.ref, frame });
+        nodes.push({ ...node, ref: formatBrowserRef(snapshotId, globalIndex), frame });
+      }
+      if (raw.truncated) truncated = true;
+    };
+
+    merge(main, this.#sessionId, '');
+    for (const item of frameSnapshots) merge(item.raw, item.sessionId, item.frame);
+    this.#refMap = refMap;
+
+    // 同源 iframe 由脚本内联展开（blockedFrames=0）；跨域的那部分现在由 OOPIF 接管，
+    // 只有"跨域且附着/求值失败"的才真正算 blocked。
+    const sameOriginBlocked = main.blockedFrames ?? 0;
+    const oopifOk = frameSnapshots.length;
 
     return {
       snapshotId,
-      url: raw.url ?? '',
-      title: raw.title ?? '',
-      nodes: rawNodes.map((node) => ({ ...node, ref: formatBrowserRef(snapshotId, node.ref) })),
-      nodeCount: rawNodes.length,
-      truncated: raw.truncated === true,
-      blockedFrames: raw.blockedFrames ?? 0,
+      url: main.url,
+      title: main.title,
+      nodes,
+      nodeCount: nodes.length,
+      truncated,
+      blockedFrames: oopifFailed + Math.max(0, sameOriginBlocked - oopifOk),
+      oopifFrames: oopifOk,
       capturedAt: new Date().toISOString(),
-      refHint: `refs are only valid for snapshot b${snapshotId};导航或 DOM 重建后必须重新快照`,
+      refHint:
+        `refs are only valid for snapshot b${snapshotId};导航或 DOM 重建后必须重新快照。` +
+        (oopifOk > 0
+          ? `跨站 iframe 已合并 ${oopifOk} 个（节点带 frame 字段）；跨 frame 的 depth 不成树，按 frame 分组看。`
+          : ''),
     };
   }
 
@@ -460,8 +651,22 @@ export class PageController {
       );
     }
 
+    // 全局 ref 序号 -> 真实执行位置（主文档或某个 OOPIF session）
+    const locate = (index: number, label: string): { sessionId: string; localIndex: number; frame: string } => {
+      const hit = this.#refMap.get(index);
+      if (hit === undefined) {
+        throw new CdpError(
+          'STALE_REF',
+          `${label} 在当前快照里没有对应元素（DOM 可能已重建），请重新调用 browser.cdp.snapshot`,
+        );
+      }
+      return hit;
+    };
+
     if (options.expect !== undefined && options.expect.length > 0) {
-      const conditions = options.expect.map((condition) => {
+      // 断言可能分布在不同的 frame，按 session 分组，每组一次求值
+      const bySession = new Map<string, { index: number; condition: Record<string, unknown> }[]>();
+      for (const condition of options.expect) {
         const expectRef = parseBrowserRef(condition.ref);
         if (expectRef === null) {
           throw new CdpError('INVALID_PARAMS', `expect.ref 非法：'${condition.ref}'`);
@@ -469,29 +674,44 @@ export class PageController {
         if (expectRef.snapshotId !== this.#snapshotSeq) {
           throw new CdpError('STALE_REF', `expect.ref ${condition.ref} 属于旧快照，请重新快照`);
         }
+        const located = locate(expectRef.index, `expect.ref ${condition.ref}`);
         const { ref: _ignored, ...rest } = condition;
-        return { index: expectRef.index, condition: rest };
-      });
-      const checked = await this.evaluate<{ ok: boolean; failures: string[] }>(EXPECT_SCRIPT(conditions));
-      if (!checked.ok) {
-        throw new CdpError('GUARD_ASSERTION_FAILED', `动作前断言失败：${checked.failures.join('；')}`);
+        const bucket = bySession.get(located.sessionId) ?? [];
+        bucket.push({ index: located.localIndex, condition: rest as Record<string, unknown> });
+        bySession.set(located.sessionId, bucket);
+      }
+
+      const failures: string[] = [];
+      for (const [sessionId, conditions] of bySession) {
+        const checked = await this.evaluateIn<{ ok: boolean; failures: string[] }>(
+          sessionId,
+          // EXPECT_SCRIPT 的第二参数类型是 ExpectCondition 子集，这里做一次收窄
+          EXPECT_SCRIPT(conditions as unknown as { index: number; condition: Omit<ExpectCondition, 'ref'> }[]),
+        );
+        if (!checked.ok) failures.push(...checked.failures);
+      }
+      if (failures.length > 0) {
+        throw new CdpError('GUARD_ASSERTION_FAILED', `动作前断言失败：${failures.join('；')}`);
       }
     }
 
-    const resolved = await this.evaluate<{ ok: boolean; reason?: string; tag?: string; text?: string }>(
-      RESOLVE_SCRIPT(parsed.index),
+    const target = locate(parsed.index, ref);
+
+    const resolved = await this.evaluateIn<{ ok: boolean; reason?: string; tag?: string; text?: string }>(
+      target.sessionId,
+      RESOLVE_SCRIPT(target.localIndex),
     );
     if (!resolved.ok) {
       const reason = resolved.reason ?? 'unknown';
       throw new CdpError(
-        reason === 'no-snapshot' ? 'STALE_REF' : 'STALE_REF',
+        'STALE_REF',
         reason === 'no-snapshot'
           ? '页面已导航或未快照，ref 失效；请重新调用 browser.cdp.snapshot'
           : `${ref} 元素已从 DOM 移除，请重新快照`,
       );
     }
 
-    const result = await this.evaluate<{
+    const result = await this.evaluateIn<{
       ok: boolean;
       reason?: string;
       via?: string;
@@ -499,7 +719,7 @@ export class PageController {
       text?: string;
       message?: string;
       occluder?: string;
-    }>(ACT_SCRIPT(parsed.index, action, options.text ?? '', options.force === true));
+    }>(target.sessionId, ACT_SCRIPT(target.localIndex, action, options.text ?? '', options.force === true));
 
     if (!result.ok) {
       if (result.reason === 'occluded') {
@@ -525,6 +745,8 @@ export class PageController {
       ref,
       action,
       via: result.via ?? 'unknown',
+      // 空字符串表示主文档；否则是该 OOPIF 的短 frameId
+      frame: target.frame,
       resolved: { tag: resolved.tag ?? '', fingerprint: resolved.text ?? '' },
       readback: { value: result.value ?? '', text: result.text ?? '' },
     };
@@ -578,32 +800,134 @@ export class PageController {
 })()
 `;
 
-    return this.evaluate<{ matched: boolean; waitedMs: number; reason?: string }>(script, timeoutMs + 5_000);
+    // 条件可能只存在于某个跨站 iframe 里：所有 session 并发等，谁先满足算谁
+    const sessions = [this.#sessionId, ...[...this.#frameSessions.values()].map((frame) => frame.sessionId)];
+    const attempts = sessions.map((sessionId) =>
+      this.evaluateIn<{ matched: boolean; waitedMs: number; reason?: string; frame?: string }>(
+        sessionId,
+        script,
+        timeoutMs + 5_000,
+      ).then((value) => ({
+        ...value,
+        // 空字符串表示主文档
+        frame: sessionId === this.#sessionId ? '' : ([...this.#frameSessions.values()].find((f) => f.sessionId === sessionId)?.frameId.slice(0, 8) ?? ''),
+      })),
+    );
+
+    return new Promise((resolve) => {
+      let settled = false;
+      for (const attempt of attempts) {
+        attempt.then((value) => {
+          if (settled) return;
+          if (value.matched) {
+            settled = true;
+            resolve(value);
+          }
+        }).catch(() => {
+          // 单个 frame 求值失败（被销毁等）不影响其它 frame
+        });
+      }
+      // 全部超时 / 全失败：等第一个结果即可（它的 waitedMs 最接近真实等待）
+      Promise.allSettled(attempts).then((results) => {
+        if (settled) return;
+        settled = true;
+        const first = results.find((item) => item.status === 'fulfilled');
+        resolve(
+          first?.status === 'fulfilled'
+            ? first.value
+            : { matched: false, waitedMs: timeoutMs, reason: 'timeout' },
+        );
+      });
+    });
   }
 
-  /** 列出 frame 树（同源可内联遍历，跨域需要切换执行上下文，本版本只列出） */
-  async frames(): Promise<{ frameId: string; parentId: string; url: string; name: string; sameOrigin: boolean }[]> {
-    const tree = await this.#client.send<{
-      frameTree: { frame: { id: string; parentId?: string; url: string; name?: string; securityOrigin?: string }; childFrames?: unknown[] };
-    }>('Page.getFrameTree', {}, { sessionId: this.#sessionId, timeoutMs: 10_000 });
+  /**
+   * 列出 frame 树。
+   *
+   * 两个数据源必须合并：
+   *  - `Page.getFrameTree` 只有**同进程**的 frame（同源 iframe 在这里）；
+   *  - 跨站 iframe 是独立 target，只在 `Target.getTargets` 里出现，且主树的
+   *    childFrames 里完全没有它的位置。
+   *
+   * `operable` 才是关键字段：主文档 / 同源内联 / 已附着的 OOPIF 都能操作，
+   * 其余是真正的盲区。
+   */
+  async frames(): Promise<
+    {
+      frameId: string;
+      parentId: string;
+      url: string;
+      name: string;
+      sameOrigin: boolean;
+      oopif: boolean;
+      operable: boolean;
+    }[]
+  > {
+    const tree = await this.#client.send<{ frameTree?: FrameTreeNode }>(
+      'Page.getFrameTree',
+      {},
+      { sessionId: this.#sessionId, timeoutMs: 10_000 },
+    );
+    if (tree?.frameTree === undefined) {
+      throw new CdpError('CDP_FAILED', 'Page.getFrameTree 未返回 frameTree');
+    }
 
-    const host = await this.evaluate<string>('location.origin');
-    const collected: { frameId: string; parentId: string; url: string; name: string; sameOrigin: boolean }[] = [];
+    const rootOrigin = tree.frameTree.frame.securityOrigin ?? (await this.evaluate<string>('location.origin'));
+    const collected: {
+      frameId: string;
+      parentId: string;
+      url: string;
+      name: string;
+      sameOrigin: boolean;
+      oopif: boolean;
+      operable: boolean;
+    }[] = [];
 
-    const walk = (node: { frame: { id: string; parentId?: string; url: string; name?: string; securityOrigin?: string }; childFrames?: unknown[] }): void => {
+    const walk = (node: FrameTreeNode): void => {
       const frame = node.frame;
       const origin = frame.securityOrigin ?? '';
+      const isRoot = frame.parentId === undefined || frame.parentId === '';
+      const sameOrigin = isRoot ? true : origin !== '' && origin === rootOrigin;
+      const oopif = this.#frameSessions.has(frame.id);
       collected.push({
         frameId: frame.id,
         parentId: frame.parentId ?? '',
         url: frame.url,
         name: frame.name ?? '',
-        sameOrigin: origin === '' ? false : origin === host,
+        sameOrigin,
+        oopif,
+        operable: isRoot || sameOrigin || oopif,
       });
-      const children = (node.childFrames ?? []) as typeof collected extends never ? never[] : { frame: { id: string } ; childFrames?: unknown[] }[];
-      for (const child of children) walk(child as never);
+      for (const child of node.childFrames ?? []) walk(child);
     };
     walk(tree.frameTree);
+
+    // 补上跨站 iframe：它们不在上面的树里
+    try {
+      const listed = await this.#client.send<{
+        targetInfos?: { type?: string; targetId?: string; url?: string; title?: string }[];
+      }>('Target.getTargets', {});
+      const known = new Set(collected.map((item) => item.frameId));
+      for (const info of listed.targetInfos ?? []) {
+        if (info.type !== 'iframe') continue;
+        const frameId = info.targetId ?? '';
+        if (frameId === '' || known.has(frameId)) continue;
+        const session = this.#frameSessions.get(frameId);
+        collected.push({
+          frameId,
+          // OOPIF 的真实父 frame 需要 Target 的父子关系，这里退化为"属于主文档"
+          parentId: tree.frameTree.frame.id,
+          url: session?.url ?? info.url ?? '',
+          name: info.title ?? '',
+          sameOrigin: false,
+          oopif: session !== undefined,
+          operable: session !== undefined,
+        });
+      }
+    } catch {
+      // getTargets 失败就只返回同进程 frame，不影响主流程
+    }
+
     return collected;
   }
 

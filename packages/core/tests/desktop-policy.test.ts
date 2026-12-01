@@ -18,6 +18,7 @@ describe('桌面控制门控表', () => {
     expect(controlClassOf('desktop.ui.snapshot')).toBe('other');
     expect(controlClassOf('desktop.ui.wait')).toBe('other');
     expect(controlClassOf('desktop.ui.watch')).toBe('other');
+    expect(controlClassOf('desktop.ui.events')).toBe('other');
     expect(controlClassOf('desktop.window.list')).toBe('other');
     expect(controlClassOf('desktop.input.send', { action: 'move' })).toBe('other');
   });
