@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-01 · 版本 v0.23.0
+> 最后更新：2026-12-01 · 版本 v0.24.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -170,6 +170,7 @@
 | `smoke-plan.mjs` | 16 项 winget 计划 + 注册表备份回滚（真机） |
 | `smoke-tune.mjs` | 12 项资源调优快照与回滚（真机） |
 | `verify-doc-api.mjs` | 45 个关键 API 文档-代码一致性门禁 |
+| `verify-index.mjs` | 索引自检门禁：六索引齐全 / 版本一致 / 文件覆盖 / 引用存在 / 测试条数 / 文档登记（BL-4） |
 | `click-target.ps1` | 冒烟靶子窗口（按钮 + 输入框 + 强制前台 + 可指定标题/位置） |
 | `click-at.ps1` | 在指定坐标注入一次点击（外部进程，用于录制/GUI 冒烟） |
 | `focus-target.ps1` | 按标题抢前台（AttachThreadInput） |
@@ -211,12 +212,14 @@
 | `03-verification/TEST-REPORT-cl002.md` | Phase 4（CL-002） | ✅ |
 | `03-verification/TEST-REPORT-v0.21.0.md` | Phase 4（当前基线） | ✅ |
 | `05-delivery/RELEASE-v0.23.0.md` | Phase 7（版本级发版说明） | ✅ |
+| `05-delivery/RELEASE-v0.24.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/USER-GUIDE.md` | Phase 6 | ✅ |
 | `05-delivery/RELEASE-v0.22.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `changes/CL-003.md` … `CL-027-028.md` | Phase 7（按 CL 的实现记录） | ✅ |
 | `changes/CL-029.md` | Phase 7（DDD 索引规范化） | ✅ |
 | `changes/CL-030.md` / `CL-031.md` / `CL-032.md` | Phase 7（backlog 清理：删除语义 / 焦点读取 / 上传扫描） | ✅ |
+| `changes/CL-033.md` | Phase 7（索引自检自动化） | ✅ |
 
 ## 索引自检（每次提交前）
 

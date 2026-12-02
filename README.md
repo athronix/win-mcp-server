@@ -24,6 +24,7 @@ npm install
 npm run build
 
 npm test                  # 405 条单元/集成测试（含真机 AST）
+npm run verify:index      # 索引自检：版本一致 / 文件覆盖 / 测试条数 / 文档登记（10 项）
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
 npm run smoke:bridge      # 6 项 pwsh 桥 + AST
 npm run smoke:desktop     # 18 项 UIA 语义树 / ref / 门控 / watch / batch
@@ -36,7 +37,7 @@ npm run smoke:tune        # 12 项资源调优快照与回滚
 npm run smoke:recorder    # 19 项录制 → 计划 → 重放 + 窗口/删除/中文文本（真机）
 
 # 自动化检查分两档：
-npm run check             # typecheck + 单测 + 全部 headless 冒烟（任何时刻可跑，结果稳定）
+npm run check             # typecheck + 索引自检 + 单测 + 全部 headless 冒烟（任何时刻可跑，结果稳定）
 npm run check:gui         # 真机 GUI 冒烟（会移动鼠标/依赖桌面状态，需相对干净的桌面）
 ```
 
@@ -139,6 +140,7 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-030 | 录制回放的删除语义（delete 步 + 差分模式编辑键去重） | ✅ |
 | CL-031 | 焦点元素读取 + 非 ASCII 输入修复（keybd_event → SendInput） | ✅ |
 | CL-032 | 上传内容扫描（RTLO 伪装 / 压缩包内可执行 / 文档宏） | ✅ |
+| CL-033 | 索引自检自动化（6 类 10 项门禁，进 `check`） | ✅ |
 
 ## 文档
 
