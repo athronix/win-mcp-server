@@ -21,18 +21,18 @@ function makeStore(ttlMs = 1000) {
 }
 
 describe('FR-104 审批', () => {
-  it('A-01 canonical 与键序无关', () => {
+  it('APR-001 canonical 与键序无关', () => {
     expect(canonicalJson({ b: 1, a: 2 })).toBe(canonicalJson({ a: 2, b: 1 }));
     expect(hashParams('a.b.c', { x: 1, y: 2 })).toBe(hashParams('a.b.c', { y: 2, x: 1 }));
   });
 
-  it('A-02 嵌套结构稳定', () => {
+  it('APR-002 嵌套结构稳定', () => {
     const a = { list: [{ z: 1, a: 2 }], nested: { q: 'v' } };
     const b = { nested: { q: 'v' }, list: [{ a: 2, z: 1 }] };
     expect(hashParams('a.b.c', a)).toBe(hashParams('a.b.c', b));
   });
 
-  it('A-03 创建 pending', () => {
+  it('APR-003 创建 pending', () => {
     const { store } = makeStore();
     const pending = store.create({
       branch: 'local',
@@ -49,7 +49,7 @@ describe('FR-104 审批', () => {
     expect(store.size).toBe(1);
   });
 
-  it('A-04 同能力同参消费成功', () => {
+  it('APR-004 同能力同参消费成功', () => {
     const { store } = makeStore();
     const pending = store.create({
       branch: 'local',
@@ -65,7 +65,7 @@ describe('FR-104 审批', () => {
     if (result.ok) expect(result.pending.risk).toBe('L2');
   });
 
-  it('A-05 能力 ID 不符即作废', () => {
+  it('APR-005 能力 ID 不符即作废', () => {
     const { store } = makeStore();
     const pending = store.create({
       branch: 'local',
@@ -86,7 +86,7 @@ describe('FR-104 审批', () => {
     expect(store.consume(pending.approvalId, 'system.service.control', 'h1').ok).toBe(false);
   });
 
-  it('A-06 参数变化即掉包', () => {
+  it('APR-006 参数变化即掉包', () => {
     const { store } = makeStore();
     const h1 = hashParams('system.service.control', { name: 'spooler' });
     const h2 = hashParams('system.service.control', { name: 'spooler', force: true });
@@ -104,7 +104,7 @@ describe('FR-104 审批', () => {
     if (!result.ok) expect(result.error.code).toBe('APPROVAL_MISMATCH');
   });
 
-  it('A-07 凭证一次性', () => {
+  it('APR-007 凭证一次性', () => {
     const { store } = makeStore();
     const pending = store.create({
       branch: 'local',
@@ -121,7 +121,7 @@ describe('FR-104 审批', () => {
     if (!second.ok) expect(second.error.details?.reason).toBe('not_found');
   });
 
-  it('A-08 TTL 过期作废', () => {
+  it('APR-008 TTL 过期作废', () => {
     const { store, advance } = makeStore(1000);
     const pending = store.create({
       branch: 'local',
@@ -138,7 +138,7 @@ describe('FR-104 审批', () => {
     if (!result.ok) expect(result.error.details?.reason).toBe('expired');
   });
 
-  it('A-09 sweep 清理过期条目', () => {
+  it('APR-009 sweep 清理过期条目', () => {
     const { store, advance } = makeStore(100);
     store.create({
       branch: 'local',
@@ -155,27 +155,27 @@ describe('FR-104 审批', () => {
     expect(store.size).toBe(0);
   });
 
-  it('A-10 放权判定为 loosen → L3 + forceApproval', () => {
+  it('APR-010 放权判定为 loosen → L3 + forceApproval', () => {
     const v = evaluatePolicyControl({ enabled: false, maxRisk: 'L2' }, { enabled: true, maxRisk: 'L2' });
     expect(v.direction).toBe('loosen');
     expect(v.effectiveRisk).toBe('L3');
     expect(v.forceApproval).toBe(true);
   });
 
-  it('A-11 收紧判定为 tighten → L1', () => {
+  it('APR-011 收紧判定为 tighten → L1', () => {
     const v = evaluatePolicyControl({ enabled: true, maxRisk: 'L2' }, { enabled: false, maxRisk: 'L2' });
     expect(v.direction).toBe('tighten');
     expect(v.effectiveRisk).toBe('L1');
     expect(v.forceApproval).toBe(false);
   });
 
-  it('A-12 不变判定', () => {
+  it('APR-012 不变判定', () => {
     const v = evaluatePolicyControl({ enabled: false, maxRisk: 'L2' }, { enabled: false, maxRisk: 'L2' });
     expect(v.direction).toBe('unchanged');
     expect(v.effectiveRisk).toBe('L1');
   });
 
-  it('A-13 L2 → L3 属放权', () => {
+  it('APR-013 L2 → L3 属放权', () => {
     const v = evaluatePolicyControl({ enabled: true, maxRisk: 'L2' }, { enabled: true, maxRisk: 'L3' });
     expect(v.direction).toBe('loosen');
     expect(v.effectiveRisk).toBe('L3');

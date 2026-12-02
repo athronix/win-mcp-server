@@ -100,12 +100,35 @@ const sourceFiles = [
   ...walk('examples', () => true),
 ];
 
-const uncovered = sourceFiles.filter((rel) => !indexText.includes(path.posix.basename(rel)));
+// 同名文件（6 个 bin.ts / capabilities.ts / SKILL.md、3 个 errors.ts …）只写裸名会互相掩盖：
+// CL-034 的 bridge/errors.ts 就是这样漏登记的（被 contracts/errors.ts 顶替）。
+// 规则：名字唯一用裸名；重名时逐级加路径段，直到在组内唯一。
+const byBasename = new Map();
+for (const rel of sourceFiles) {
+  const base = path.posix.basename(rel);
+  byBasename.set(base, [...(byBasename.get(base) ?? []), rel]);
+}
+const needFor = (rel, group) => {
+  if (group.length <= 1) return path.posix.basename(rel);
+  for (let n = 2; n <= 4; n += 1) {
+    const segment = rel.split('/').slice(-n).join('/');
+    const collide = group.filter((other) => other !== rel && other.split('/').slice(-n).join('/') === segment);
+    if (collide.length === 0) return segment;
+  }
+  return rel;
+};
+const uncovered = sourceFiles.filter((rel) => {
+  const group = byBasename.get(path.posix.basename(rel)) ?? [];
+  return !indexText.includes(needFor(rel, group));
+});
+const heavyNames = [...byBasename.entries()].filter(([, group]) => group.length > 1);
 check(
   'I3',
-  '源文件全部登记在文件索引里',
+  '源文件全部登记在文件索引里（重名文件要求带路径）',
   uncovered.length === 0,
-  uncovered.length === 0 ? `${sourceFiles.length} 个文件` : uncovered.join(', '),
+  uncovered.length === 0
+    ? `${sourceFiles.length} 个文件；${heavyNames.length} 组重名已按路径校验`
+    : uncovered.join(', '),
 );
 
 // ---------------------------------------------------------------- I4 引用存在
@@ -122,7 +145,7 @@ const knownBasenames = new Set(
     ...walk('examples', () => true),
   ].map((rel) => path.posix.basename(rel)),
 );
-const SEARCH_ROOTS = ['', 'packages/core/src', 'packages/servers/src', 'packages/core/ps', 'scripts', 'docs', 'examples'];
+const SEARCH_ROOTS = ['', 'packages/core/src', 'packages/servers/src', 'packages/core/ps', 'scripts', 'docs', 'examples', 'packages'];
 const dangling = [];
 for (const ref of refs) {
   if (ref.includes('*') || ref.includes('…')) continue;

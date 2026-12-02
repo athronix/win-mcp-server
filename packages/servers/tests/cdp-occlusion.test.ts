@@ -139,7 +139,7 @@ const buildPage = async (layers: { main: LayerOptions; b: LayerOptions }) => {
 };
 
 describe('嵌套 iframe 遮挡（传递）', () => {
-  it('OK-01 两层都干净时不给节点加任何遮挡字段', async () => {
+  it('OCC-001 两层都干净时不给节点加任何遮挡字段', async () => {
     const { page } = await buildPage({ main: {}, b: {} });
     const snap = await page.snapshot({ maxNodes: 100 });
     const deep = snap.nodes.find((item) => item.name === 'Deep button');
@@ -148,7 +148,7 @@ describe('嵌套 iframe 遮挡（传递）', () => {
     expect(deep?.hostCoveredAt).toBeUndefined();
   });
 
-  it('OK-02 主文档浮层盖住外层 iframe → 内层节点也算被遮挡，且指明盖在外层', async () => {
+  it('OCC-002 主文档浮层盖住外层 iframe → 内层节点也算被遮挡，且指明盖在外层', async () => {
     const { page } = await buildPage({ main: { covered: true, coveredBy: 'div#modal-mask' }, b: {} });
     const snap = await page.snapshot({ maxNodes: 100 });
     const deep = snap.nodes.find((item) => item.name === 'Deep button');
@@ -159,7 +159,7 @@ describe('嵌套 iframe 遮挡（传递）', () => {
     expect(deep?.frame).toBe('FC');
   });
 
-  it('OK-03 只在内层文档里盖住内层 iframe → 同样检出（这一步以前完全失效）', async () => {
+  it('OCC-003 只在内层文档里盖住内层 iframe → 同样检出（这一步以前完全失效）', async () => {
     const { page } = await buildPage({ main: {}, b: { covered: true, coveredBy: 'div#inner-veil' } });
     const snap = await page.snapshot({ maxNodes: 100 });
     const deep = snap.nodes.find((item) => item.name === 'Deep button');
@@ -168,7 +168,7 @@ describe('嵌套 iframe 遮挡（传递）', () => {
     expect(deep?.hostCoveredAt).toBe('FC');
   });
 
-  it('OK-04 遮挡检测按父 session 分组求值（宿主 iframe 在父 frame 的文档里）', async () => {
+  it('OCC-004 遮挡检测按父 session 分组求值（宿主 iframe 在父 frame 的文档里）', async () => {
     const { fake, page } = await buildPage({ main: {}, b: { covered: true } });
     await page.snapshot({ maxNodes: 100 });
     const hostSessions = fake.sent
@@ -178,7 +178,7 @@ describe('嵌套 iframe 遮挡（传递）', () => {
     expect(hostSessions).toContain('S2');
   });
 
-  it('OK-05 外层被盖住时，对内层元素 click 返回 OCCLUDED 并说明是嵌套导致', async () => {
+  it('OCC-005 外层被盖住时，对内层元素 click 返回 OCCLUDED 并说明是嵌套导致', async () => {
     const { page } = await buildPage({ main: { covered: true, coveredBy: 'div#modal-mask' }, b: {} });
     const snap = await page.snapshot({ maxNodes: 100 });
     const deep = snap.nodes.find((item) => item.name === 'Deep button');
@@ -186,7 +186,7 @@ describe('嵌套 iframe 遮挡（传递）', () => {
     await expect(page.act(deep?.ref ?? '', 'click')).rejects.toThrow(/嵌套/);
   });
 
-  it('OK-06 force=true 跳过嵌套遮挡检查', async () => {
+  it('OCC-006 force=true 跳过嵌套遮挡检查', async () => {
     const { page } = await buildPage({ main: { covered: true }, b: {} });
     const snap = await page.snapshot({ maxNodes: 100 });
     const deep = snap.nodes.find((item) => item.name === 'Deep button');
@@ -194,7 +194,7 @@ describe('嵌套 iframe 遮挡（传递）', () => {
     expect(String(outcome['via'])).toBe('element.click');
   });
 
-  it('OK-07 父 frame 求值失败时不误判为遮挡（判不了 ≠ 遮挡）', async () => {
+  it('OCC-007 父 frame 求值失败时不误判为遮挡（判不了 ≠ 遮挡）', async () => {
     const { page } = await buildPage({ main: {}, b: { broken: true } });
     const snap = await page.snapshot({ maxNodes: 100 });
     const deep = snap.nodes.find((item) => item.name === 'Deep button');

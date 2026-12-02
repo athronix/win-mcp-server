@@ -44,7 +44,7 @@ function fakeProcess(chunks: string[], exitCode = 0): UiaEventProcessLike {
 const spawnOf = (proc: UiaEventProcessLike) => vi.fn(() => proc);
 
 describe('UIA 事件采集', () => {
-  it('U-01 解析 READY / EVT / DONE 三种行', async () => {
+  it('UEV-001 解析 READY / EVT / DONE 三种行', async () => {
     const spawn = spawnOf(
       fakeProcess([
         'READY|structure,focus\n',
@@ -62,7 +62,7 @@ describe('UIA 事件采集', () => {
     expect(batch.truncated).toBe(false);
   });
 
-  it('U-02 跨 chunk 断开的行要能拼起来（TCP 分段）', async () => {
+  it('UEV-002 跨 chunk 断开的行要能拼起来（TCP 分段）', async () => {
     const spawn = spawnOf(
       fakeProcess([
         'READY|structure\n',
@@ -76,7 +76,7 @@ describe('UIA 事件采集', () => {
     expect(batch.events[0]?.role).toBe('button');
   });
 
-  it('U-03 坏 JSON 行被跳过，不影响其它事件', async () => {
+  it('UEV-003 坏 JSON 行被跳过，不影响其它事件', async () => {
     const spawn = spawnOf(
       fakeProcess([
         'READY|structure\n',
@@ -90,7 +90,7 @@ describe('UIA 事件采集', () => {
     expect(batch.events[0]?.name).toBe('B1');
   });
 
-  it('U-04 没有 DONE 就退出 → unavailableReason 带上 stderr 尾部', async () => {
+  it('UEV-004 没有 DONE 就退出 → unavailableReason 带上 stderr 尾部', async () => {
     const proc = fakeProcess([], 1);
     const spawn = spawnOf(proc);
     const result = await collectUiaEvents({ durationMs: 500, spawnImpl: spawn as never });
@@ -99,7 +99,7 @@ describe('UIA 事件采集', () => {
     expect(result.events).toHaveLength(0);
   });
 
-  it('U-05 spawn 本身抛异常 → 不抛出，返回 unavailableReason', async () => {
+  it('UEV-005 spawn 本身抛异常 → 不抛出，返回 unavailableReason', async () => {
     const spawn = vi.fn(() => {
       throw new Error('ENOENT pwsh');
     });
@@ -108,7 +108,7 @@ describe('UIA 事件采集', () => {
     expect(batch.events).toEqual([]);
   });
 
-  it('U-06 参数被夹到合法区间，且工具名/脚本路径进命令行', async () => {
+  it('UEV-006 参数被夹到合法区间，且工具名/脚本路径进命令行', async () => {
     const spawn = spawnOf(
       fakeProcess(['READY|structure\n', 'DONE|{"hits":0,"pushed":0,"suppressed":0,"errors":0,"elapsedMs":1}\n']),
     );
@@ -131,7 +131,7 @@ describe('UIA 事件采集', () => {
     expect(args[args.indexOf('-Events') + 1]).toBe('structure');
   });
 
-  it('U-07 达到 maxEvents 时标记 truncated', async () => {
+  it('UEV-007 达到 maxEvents 时标记 truncated', async () => {
     const events = Array.from(
       { length: 3 },
       (_, i) =>
@@ -145,7 +145,7 @@ describe('UIA 事件采集', () => {
 });
 
 describe('属性事件（property）', () => {
-  it('U-08 property:* 行带新值，且与结构事件混在同一个列表里', async () => {
+  it('UEV-008 property:* 行带新值，且与结构事件混在同一个列表里', async () => {
     const spawn = spawnOf(
       fakeProcess([
         'READY|structure,property\n',
@@ -168,7 +168,7 @@ describe('属性事件（property）', () => {
     expect(batch.events[2]?.value).toBe('');
   });
 
-  it('U-09 events 参数把 property 传进命令行', async () => {
+  it('UEV-009 events 参数把 property 传进命令行', async () => {
     const spawn = spawnOf(
       fakeProcess(['READY|property\n', 'DONE|{"hits":0,"pushed":0,"suppressed":0,"errors":0,"elapsedMs":1}\n']),
     );

@@ -104,7 +104,7 @@ function makeFakeSpawn(options: { failCount?: number } = {}) {
 }
 
 describe('CL-002 PowerShellBridge（假进程）', () => {
-  it('B-01 start 返回 info 并完成 ping/info 握手', async () => {
+  it('BRG-001 start 返回 info 并完成 ping/info 握手', async () => {
     const { spawnImpl, children } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl, scriptPath: 'fake.ps1' });
     const info = await bridge.start();
@@ -115,7 +115,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-02 call 通过 id 匹配响应', async () => {
+  it('BRG-002 call 通过 id 匹配响应', async () => {
     const { spawnImpl } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl });
     await bridge.start();
@@ -124,7 +124,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-03 请求超时抛 TIMEOUT 且清理 pending', async () => {
+  it('BRG-003 请求超时抛 TIMEOUT 且清理 pending', async () => {
     const { spawnImpl } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl });
     await bridge.start();
@@ -135,7 +135,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-04 桥退出时 pending 全部失败', async () => {
+  it('BRG-004 桥退出时 pending 全部失败', async () => {
     const { spawnImpl, children } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl, maxRestarts: 0 });
     await bridge.start();
@@ -147,7 +147,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-05 非协议行被忽略，不影响正常请求', async () => {
+  it('BRG-005 非协议行被忽略，不影响正常请求', async () => {
     const { spawnImpl, children } = makeFakeSpawn();
     const diagnostics: string[] = [];
     const bridge = new PowerShellBridge({
@@ -163,7 +163,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-06 远端 ok:false 转 BRIDGE_REMOTE', async () => {
+  it('BRG-006 远端 ok:false 转 BRIDGE_REMOTE', async () => {
     const { spawnImpl } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl });
     await bridge.start();
@@ -171,7 +171,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-07 pwsh 缺失时回退 powershell', async () => {
+  it('BRG-007 pwsh 缺失时回退 powershell', async () => {
     const { spawnImpl, children } = makeFakeSpawn({ failCount: 1 });
     const bridge = new PowerShellBridge({ spawnImpl });
     const info = await bridge.start();
@@ -181,13 +181,13 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await bridge.stop();
   });
 
-  it('B-08 两种可执行文件都不可用 → BRIDGE_UNAVAILABLE', async () => {
+  it('BRG-008 两种可执行文件都不可用 → BRIDGE_UNAVAILABLE', async () => {
     const { spawnImpl } = makeFakeSpawn({ failCount: 2 });
     const bridge = new PowerShellBridge({ spawnImpl });
     await expect(bridge.start()).rejects.toMatchObject({ code: 'BRIDGE_UNAVAILABLE' });
   });
 
-  it('B-09 stop 之后 call 抛 BRIDGE_UNAVAILABLE', async () => {
+  it('BRG-009 stop 之后 call 抛 BRIDGE_UNAVAILABLE', async () => {
     const { spawnImpl } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl });
     await bridge.start();
@@ -195,7 +195,7 @@ describe('CL-002 PowerShellBridge（假进程）', () => {
     await expect(bridge.call('echo', {})).rejects.toMatchObject({ code: 'BRIDGE_UNAVAILABLE' });
   });
 
-  it('B-10 迟到响应被丢弃，不产生未处理异常', async () => {
+  it('BRG-010 迟到响应被丢弃，不产生未处理异常', async () => {
     const { spawnImpl, children } = makeFakeSpawn();
     const bridge = new PowerShellBridge({ spawnImpl });
     await bridge.start();

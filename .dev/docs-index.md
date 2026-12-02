@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.27.0 · 最后更新：2026-12-02
+> 文档版本：v0.28.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -34,7 +34,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-038.md` | 31 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-040.md` | 33 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -53,7 +53,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 31 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 33 份 |
 
 ## Phase 6 配套
 
@@ -76,6 +76,7 @@
 | `docs/05-delivery/RELEASE-v0.25.0.md` | 发版说明：review & proposal 版（六类文档 + skills 73/73） | ✅ |
 | `docs/05-delivery/RELEASE-v0.26.0.md` | 发版说明：IP-1 + IP-4（skills 协议出口 + eval 护栏） | ✅ |
 | `docs/05-delivery/RELEASE-v0.27.0.md` | 发版说明：IP-2 + IP-3（能力层冒烟 + 桥分道） | ✅ |
+| `docs/05-delivery/RELEASE-v0.28.0.md` | 发版说明：IP-5 + IP-8 + IP-9 | ✅ |
 
 ### CL 级
 
@@ -112,6 +113,8 @@
 | `docs/changes/CL-035.md` | skills 以 MCP prompts/resources 暴露（resource 全文 + 能力清单 + SOP prompt） | ✅ |
 | `docs/changes/CL-036.md` | eval 内容护栏（7 类敏感 API + 返回值截断） | ✅ |
 | `docs/changes/CL-037-038.md` | 能力层契约冒烟（73 元数据 + 23 调用）+ 桥分道（lane 懒启动） | ✅ |
+| `docs/changes/CL-039.md` | 门禁 I3 精确化（同名要求路径）+ 430 条用例编号统一 + CI | ✅ |
+| `docs/changes/CL-040.md` | 错误码 26→31（`FS_*`）+ 审计落盘（默认关）+ 两份深度手册 | ✅ |
 
 > CL-001 / CL-002 无独立文件：其内容由 `TEST-REPORT-v0.1.0.md`（底座 106 测试）
 > 与 `TEST-REPORT-cl002.md`（桥 139 测试）承载。
@@ -142,6 +145,7 @@
 | 2026-12-01 | 本文件 | CL-029：补 Phase 3 / Phase 5 映射小节；Phase 7 拆版本级/CL 级；补 CL-001/002 归属说明 |
 | 2026-12-01 | 新增 CL-030/031/032 + RELEASE-v0.23.0 | 清理剩余 backlog：录制删除语义、焦点元素读取与中文输入修复、上传内容扫描 |
 | 2026-12-01 | 新增 CL-033 + RELEASE-v0.24.0 | 索引自检自动化：6 类 10 项门禁进 check，负向验证 5/5 |
+| 2026-12-02 | 新增 CL-039/040 + RELEASE-v0.28.0 | 门禁精确化 + 编号统一 + CI；错误码细分 + 审计落盘 + 深度手册（6 条 IP 合并一版） |
 | 2026-12-02 | 新增 CL-037-038 + RELEASE-v0.27.0 | IP-2 能力层契约冒烟 + IP-3 桥分道 |
 | 2026-12-02 | 新增 CL-035/036 + RELEASE-v0.26.0 | IP-1 skills 协议出口 + IP-4 eval 内容护栏 |
 | 2026-12-02 | 新增 6 类文档 + CL-034 | 全面 review：产品/功能/架构/模块实现/测试方案/验证报告/改进建议，skills 补到 73/73 |

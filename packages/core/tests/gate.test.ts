@@ -44,7 +44,7 @@ const writeSpec: CapabilitySpec = {
 };
 
 describe('ToolGate 审批编排（FR-104/109）', () => {
-  it('T-01 L0 直放，不产生审批', async () => {
+  it('GAT-001 L0 直放，不产生审批', async () => {
     const { gate, audit } = makeGate();
     const execute = vi.fn(async () => ({ data: { ok: true } }));
     const outcome = await gate.run({ capability: cap(l0Spec), params: {} }, execute);
@@ -55,7 +55,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(audit.verify().valid).toBe(true);
   });
 
-  it('T-02 L2 首次拦截：不执行、返回 approvalId', async () => {
+  it('GAT-002 L2 首次拦截：不执行、返回 approvalId', async () => {
     const { gate, audit } = makeGate();
     const execute = vi.fn(async () => ({ data: {} }));
     const outcome = await gate.run({ capability: cap(l2Spec), params: { name: 'spooler' } }, execute);
@@ -69,7 +69,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(audit.entries().some((entry) => entry.outcome === 'approval_required')).toBe(true);
   });
 
-  it('T-03 原样重发成功执行', async () => {
+  it('GAT-003 原样重发成功执行', async () => {
     const { gate } = makeGate();
     const execute = vi.fn(async () => ({ data: { stopped: true } }));
     const first = await gate.run({ capability: cap(l2Spec), params: { name: 'spooler' } }, execute);
@@ -84,7 +84,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it('T-04 改参数即掉包', async () => {
+  it('GAT-004 改参数即掉包', async () => {
     const { gate, audit } = makeGate();
     const execute = vi.fn(async () => ({ data: {} }));
     const first = await gate.run({ capability: cap(l2Spec), params: { name: 'spooler' } }, execute);
@@ -102,7 +102,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(audit.entries().some((entry) => entry.outcome === 'approval_mismatch')).toBe(true);
   });
 
-  it('T-05 凭证一次性（二次使用失败）', async () => {
+  it('GAT-005 凭证一次性（二次使用失败）', async () => {
     const { gate } = makeGate();
     const execute = vi.fn(async () => ({ data: {} }));
     const first = await gate.run({ capability: cap(l2Spec), params: { name: 'spooler' } }, execute);
@@ -119,7 +119,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(replay.envelope.error?.code).toBe('APPROVAL_MISMATCH');
   });
 
-  it('T-06 硬禁在进审批链前失败，不返回 approvalId', async () => {
+  it('GAT-006 硬禁在进审批链前失败，不返回 approvalId', async () => {
     const { gate } = makeGate({
       classify: () => ({
         risk: 'L3',
@@ -144,7 +144,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('T-07 策略拒绝不入审批（黑名单不可审批绕过）', async () => {
+  it('GAT-007 策略拒绝不入审批（黑名单不可审批绕过）', async () => {
     const { gate } = makeGate();
     const execute = vi.fn(async () => ({ data: {} }));
     const outcome = await gate.run(
@@ -156,7 +156,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(outcome.envelope.approval).toBeUndefined();
   });
 
-  it('T-08 放权强制审批，即使 autoApprove 已开启', async () => {
+  it('GAT-008 放权强制审批，即使 autoApprove 已开启', async () => {
     const { gate } = makeGate({
       policy: { autoApprove: { enabled: true, maxRisk: 'L3' } },
     });
@@ -184,7 +184,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
-  it('T-09 全流程后审计链完整', async () => {
+  it('GAT-009 全流程后审计链完整', async () => {
     const { gate, audit } = makeGate();
     const execute = vi.fn(async () => ({ data: {} }));
     await gate.run({ capability: cap(l0Spec), params: {} }, execute);
@@ -194,7 +194,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(audit.entries().length).toBeGreaterThanOrEqual(2);
   });
 
-  it('T-10 effectState 透传', async () => {
+  it('GAT-010 effectState 透传', async () => {
     const { gate } = makeGate();
     const outcome = await gate.run({ capability: cap(l0Spec), params: {} }, async () => ({
       data: {},
@@ -203,7 +203,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(outcome.envelope.effectState).toBe('unknown');
   });
 
-  it('T-11 policyControl 能力禁止走普通执行路径', async () => {
+  it('GAT-011 policyControl 能力禁止走普通执行路径', async () => {
     const { gate } = makeGate();
     const capability = cap({
       id: 'meta.policy.set',
@@ -217,7 +217,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(outcome.envelope.error?.code).toBe('INVALID_PARAMS');
   });
 
-  it('T-12 动态能力缺少判级器时 fail-closed', async () => {
+  it('GAT-012 动态能力缺少判级器时 fail-closed', async () => {
     const { gate } = makeGate();
     const capability = cap({
       id: 'shell.cmd.invoke',
@@ -233,7 +233,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(outcome.envelope.error?.code).toBe('PREFLIGHT_UNAVAILABLE');
   });
 
-  it('T-13 执行异常记为 failed 且链完整', async () => {
+  it('GAT-013 执行异常记为 failed 且链完整', async () => {
     const { gate, audit } = makeGate();
     const outcome = await gate.run({ capability: cap(l0Spec), params: {} }, async () => {
       throw new Error('boom');
@@ -244,7 +244,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(audit.verify().valid).toBe(true);
   });
 
-  it('T-14 TIMEOUT 错误码识别', async () => {
+  it('GAT-014 TIMEOUT 错误码识别', async () => {
     const { gate } = makeGate();
     const outcome = await gate.run({ capability: cap(l0Spec), params: {} }, async () => {
       const error = new Error('slow');
@@ -254,7 +254,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(outcome.envelope.error?.code).toBe('TIMEOUT');
   });
 
-  it('T-15 动态判级提供空路径证据时，命令文本里的路径不触发策略拒绝', async () => {
+  it('GAT-015 动态判级提供空路径证据时，命令文本里的路径不触发策略拒绝', async () => {
     const { gate } = makeGate({
       classify: () => ({ risk: 'L0', preview: {}, impact: [], paths: [] }),
     });
@@ -273,7 +273,7 @@ describe('ToolGate 审批编排（FR-104/109）', () => {
     expect(outcome.envelope.error).toBeUndefined();
   });
 
-  it('T-16 动态判级提供命中的路径证据时仍被策略拒绝', async () => {
+  it('GAT-016 动态判级提供命中的路径证据时仍被策略拒绝', async () => {
     const { gate } = makeGate({
       classify: () => ({ risk: 'L3', preview: {}, impact: [], paths: ['C:\\Windows\\x'] }),
     });

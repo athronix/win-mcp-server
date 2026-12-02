@@ -41,7 +41,7 @@ description: 演示
 `;
 
 describe('SKILL.md 解析', () => {
-  it('P-01 每个 ### 小节变成一个 prompt，标题去掉引号', () => {
+  it('SKL-001 每个 ### 小节变成一个 prompt，标题去掉引号', () => {
     const prompts = parseSopPrompts(SAMPLE, 'demo');
     expect(prompts).toHaveLength(2);
     expect(prompts[0]?.name).toBe('demo-sop-1');
@@ -50,17 +50,17 @@ describe('SKILL.md 解析', () => {
     expect(prompts[1]?.title).toBe('装个软件');
   });
 
-  it('P-02 只抽 SOP 段，不要做段不算 prompt', () => {
+  it('SKL-002 只抽 SOP 段，不要做段不算 prompt', () => {
     const prompts = parseSopPrompts(SAMPLE, 'demo');
     expect(prompts.map((item) => item.title)).not.toContain('不要做');
     expect(prompts.every((item) => !item.body.includes('不要乱来'))).toBe(true);
   });
 
-  it('P-03 没有 SOP 段时返回空数组（不抛错）', () => {
+  it('SKL-003 没有 SOP 段时返回空数组（不抛错）', () => {
     expect(parseSopPrompts('# 只有标题\n\n## 其他\n\n内容', 'demo')).toEqual([]);
   });
 
-  it('P-04 空小节被跳过（标题后立刻是下一个标题）', () => {
+  it('SKL-004 空小节被跳过（标题后立刻是下一个标题）', () => {
     const md = '## SOP\n\n### 空\n\n### 有内容\n1. 做事\n';
     const prompts = parseSopPrompts(md, 'demo');
     expect(prompts).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('skills 目录加载', () => {
     }
   };
 
-  it('P-05 加载 win-<server>/SKILL.md 并解析出 prompt', () => {
+  it('SKL-005 加载 win-<server>/SKILL.md 并解析出 prompt', () => {
     withRoot((root) => {
       const doc = loadSkill(root, 'demo');
       expect(doc?.server).toBe('demo');
@@ -90,13 +90,13 @@ describe('skills 目录加载', () => {
     });
   });
 
-  it('P-06 目录不存在时返回 null，不抛错', () => {
+  it('SKL-006 目录不存在时返回 null，不抛错', () => {
     withRoot((root) => {
       expect(loadSkill(root, 'nope')).toBeNull();
     });
   });
 
-  it('P-07 listSkillServers 只认含 SKILL.md 的子目录', () => {
+  it('SKL-007 listSkillServers 只认含 SKILL.md 的子目录', () => {
     withRoot((root) => {
       expect(listSkillServers(root)).toEqual(['demo']);
     });
@@ -109,7 +109,7 @@ describe('能力清单快照', () => {
     { id: 'demo.c.d', name: 'C', description: '', risk: 'L2', destructive: true },
   ];
 
-  it('P-08 汇总总数 / 风险分布 / 逐项元数据', () => {
+  it('SKL-008 汇总总数 / 风险分布 / 逐项元数据', () => {
     const snapshot = capabilitiesSnapshot(specs as never);
     expect(snapshot['total']).toBe(2);
     expect(snapshot['byRisk']).toEqual({ L0: 1, L2: 1 });
@@ -137,7 +137,7 @@ describe('注册到 MCP server', () => {
     return { server, resources, prompts, readers };
   };
 
-  it('P-09 注册 1 个 skills 资源 + 1 个能力清单 + N 个 prompt', () => {
+  it('SKL-009 注册 1 个 skills 资源 + 1 个能力清单 + N 个 prompt', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'winmcp-surface-'));
     try {
       mkdirSync(path.join(root, 'win-demo'));
@@ -162,7 +162,7 @@ describe('注册到 MCP server', () => {
     }
   });
 
-  it('P-10 没有 skills 目录时仍注册能力清单（tools 不受影响）', () => {
+  it('SKL-010 没有 skills 目录时仍注册能力清单（tools 不受影响）', () => {
     const { server, resources, prompts } = fakeServer();
     const surface = registerSkillSurface(server as never, {
       skillsRoot: null,
@@ -174,7 +174,7 @@ describe('注册到 MCP server', () => {
     expect(surface.prompts).toHaveLength(0);
   });
 
-  it('P-11 resolveSkillsRoot 从入口向上找到 skills/ 目录', () => {
+  it('SKL-011 resolveSkillsRoot 从入口向上找到 skills/ 目录', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'winmcp-root-'));
     try {
       const deep = path.join(root, 'packages', 'servers', 'dist', 'demo');
@@ -186,6 +186,50 @@ describe('注册到 MCP server', () => {
       mkdirSync(lonely, { recursive: true });
       expect(resolveSkillsRoot(path.join(lonely, 'bin.js'))).toBeNull();
       expect(resolveSkillsRoot('')).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+describe('深度手册（CL-040 / IP-10）', () => {
+  const withHandbook = (fn: (root: string) => void): void => {
+    const root = mkdtempSync(path.join(tmpdir(), 'winmcp-handbook-'));
+    try {
+      mkdirSync(path.join(root, 'win-demo'));
+      writeFileSync(path.join(root, 'win-demo', 'SKILL.md'), SAMPLE);
+      writeFileSync(path.join(root, 'win-demo', 'HANDBOOK.md'), '# 深度手册\n\n这里有更多取舍。\n');
+      fn(root);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it('SKL-012 有 HANDBOOK.md 时多注册一个 handbooks resource', () => {
+    withHandbook((root) => {
+      const recorded: string[] = [];
+      const readers = new Map<string, () => { contents: { text: string }[] }>();
+      const server = {
+        registerResource: (name: string, uri: string, _c: unknown, read: () => { contents: { text: string }[] }) => {
+          recorded.push(uri);
+          readers.set(uri, read);
+        },
+        registerPrompt: () => undefined,
+      };
+      registerSkillSurface(server as never, { skillsRoot: root, server: 'demo', specs: [] });
+      expect(recorded).toContain('win-mcp://handbooks/demo');
+      expect(readers.get('win-mcp://handbooks/demo')?.().contents[0]?.text).toContain('更多取舍');
+    });
+  });
+
+  it('SKL-013 没有 HANDBOOK.md 时不注册 handbooks resource', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'winmcp-nohb-'));
+    try {
+      mkdirSync(path.join(root, 'win-demo'));
+      writeFileSync(path.join(root, 'win-demo', 'SKILL.md'), SAMPLE);
+      const recorded: string[] = [];
+      const server = { registerResource: (_n: string, uri: string) => recorded.push(uri), registerPrompt: () => undefined };
+      registerSkillSurface(server as never, { skillsRoot: root, server: 'demo', specs: [] });
+      expect(recorded.some((uri) => uri.includes('handbooks'))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

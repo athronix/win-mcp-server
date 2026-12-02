@@ -4,7 +4,7 @@ import { CategorySemaphore } from '../src/taskmgr/semaphore.js';
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('FR-107 并发控制', () => {
-  it('S-01 DESKTOP 互斥', async () => {
+  it('SEM-001 DESKTOP 互斥', async () => {
     const sem = new CategorySemaphore();
     const release1 = await sem.acquire('DESKTOP');
     let secondAcquired = false;
@@ -22,7 +22,7 @@ describe('FR-107 并发控制', () => {
     expect(sem.stats().DESKTOP.running).toBe(0);
   });
 
-  it('S-02 SHELL 上限 3', async () => {
+  it('SEM-002 SHELL 上限 3', async () => {
     const sem = new CategorySemaphore();
     const releases = await Promise.all([
       sem.acquire('SHELL'),
@@ -45,7 +45,7 @@ describe('FR-107 并发控制', () => {
     releases[2]!();
   });
 
-  it('S-03 等待超时抛 TIMEOUT', async () => {
+  it('SEM-003 等待超时抛 TIMEOUT', async () => {
     const sem = new CategorySemaphore({ DESKTOP: 1 });
     const release = await sem.acquire('DESKTOP');
     await expect(sem.acquire('DESKTOP', { timeoutMs: 10 })).rejects.toThrow(/TIMEOUT/);
@@ -53,7 +53,7 @@ describe('FR-107 并发控制', () => {
     release();
   });
 
-  it('S-04 release 幂等', async () => {
+  it('SEM-004 release 幂等', async () => {
     const sem = new CategorySemaphore();
     const release = await sem.acquire('FILE');
     release();
@@ -61,7 +61,7 @@ describe('FR-107 并发控制', () => {
     expect(sem.stats().FILE.running).toBe(0);
   });
 
-  it('S-05 stats 反映排队与上限', async () => {
+  it('SEM-005 stats 反映排队与上限', async () => {
     const sem = new CategorySemaphore({ QUERY: 2 });
     const r1 = await sem.acquire('QUERY');
     const r2 = await sem.acquire('QUERY');

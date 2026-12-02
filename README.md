@@ -24,7 +24,7 @@ IP-4（eval 内容护栏）、IP-2（能力层契约冒烟）、IP-3（桥分道
 npm install
 npm run build
 
-npm test                  # 430 条单元/集成测试（含真机 AST）
+npm test                  # 439 条单元/集成测试（含真机 AST）
 npm run verify:index      # 索引自检：版本一致 / 文件覆盖 / 测试条数 / 文档登记（10 项）
 npm run verify:skills     # skills 自检：能力全覆盖 / 引用存在 / 分域完整 / 与 FUNCTION-SPEC 一致
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
@@ -150,6 +150,8 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-035 | skills 以 MCP prompts/resources 暴露（IP-1，P0） | ✅ |
 | CL-036 | eval 内容护栏：7 类敏感 API + 返回截断（IP-4） | ✅ |
 | CL-037/038 | 能力层契约冒烟（IP-2）+ 桥分道（IP-3） | ✅ |
+| CL-039 | 门禁 I3 精确化 + 430 条用例编号统一 + CI（IP-8/9/5） | ✅ |
+| CL-040 | 错误码 26→31 + 审计落盘 + 两份深度手册（IP-6/7/10） | ✅ |
 
 ## 文档
 

@@ -54,7 +54,7 @@ export function isInsideDefaults(target: string, roots: readonly string[]): bool
 
 export type PathCheck =
   | { ok: true; path: string; size: number }
-  | { ok: false; code: 'INVALID_PARAMS' | 'POLICY_DENIED'; message: string };
+  | { ok: false; code: UploadRejectCode; message: string };
 
 /**
  * 校验一个待上传的文件。
@@ -72,7 +72,7 @@ export function checkUploadPath(input: string, roots: readonly string[]): PathCh
 
   const resolved = path.resolve(input);
   if (!existsSync(resolved)) {
-    return { ok: false, code: 'INVALID_PARAMS', message: `文件不存在：${resolved}` };
+    return { ok: false, code: 'FS_NOT_FOUND', message: `文件不存在：${resolved}` };
   }
 
   // 先看链接本身：符号链接的目标可能在这一刻之后被换成任意位置，
@@ -83,19 +83,19 @@ export function checkUploadPath(input: string, roots: readonly string[]): PathCh
   } catch (error) {
     return {
       ok: false,
-      code: 'INVALID_PARAMS',
+      code: 'FS_NOT_FOUND',
       message: `无法读取文件信息：${error instanceof Error ? error.message : String(error)}`,
     };
   }
   if (link.isSymbolicLink()) {
     return {
       ok: false,
-      code: 'INVALID_PARAMS',
+      code: 'FS_SYMLINK',
       message: `不支持符号链接：${resolved}（请直接给真实文件路径）`,
     };
   }
   if (!link.isFile()) {
-    return { ok: false, code: 'INVALID_PARAMS', message: `不是普通文件（可能是目录）：${resolved}` };
+    return { ok: false, code: 'FS_TYPE_REJECTED', message: `不是普通文件（可能是目录）：${resolved}` };
   }
 
   // 默认目录内一律放行；越界由调用方显式确认
@@ -248,13 +248,27 @@ export interface UploadPolicyOptions {
 
 export type UploadEvaluation =
   | { ok: true; files: UploadFileInfo[]; totalBytes: number; warnings: string[] }
-  | { ok: false; code: 'INVALID_PARAMS' | 'POLICY_DENIED'; message: string };
+  | { ok: false; code: UploadRejectCode; message: string };
 
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`;
   return `${(value / 1024 / 1024).toFixed(1)} MiB`;
 }
+
+/**
+ * 上传被拒的具体原因（CL-040）。
+ *
+ * 以前这些都塞进 INVALID_PARAMS，调用方没法按码分支 —— 只能匹配文案，
+ * 而文案是中文、还会变。细分成 FS_* 之后，"越界/过大/类型不符"可以各自处理。
+ */
+export type UploadRejectCode =
+  | 'INVALID_PARAMS'
+  | 'FS_NOT_FOUND'
+  | 'FS_SYMLINK'
+  | 'FS_OUT_OF_SCOPE'
+  | 'FS_TOO_LARGE'
+  | 'FS_TYPE_REJECTED';
 
 /** 扩展名与文件头对不上时的对照表（只列能可靠互认的几种） */
 const EXPECTED_EXTENSIONS: Record<string, readonly string[]> = {
@@ -372,7 +386,7 @@ const ARCHIVE_EXTENSIONS = new Set(['zip', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm
  *
  * 失败分支必须分开说，否则调用方不知道该改路径、该加确认、还是该换个文件：
  *  - INVALID_PARAMS：路径/类型本身有问题（不存在/链接/目录/白名单不符）
- *  - POLICY_DENIED：策略拦下，但带上对应开关可以继续
+ *  - FS_OUT_OF_SCOPE / FS_TYPE_REJECTED：带上对应开关（allowOutsideDefault / allowExecutable）可以继续
  *    （`allowOutsideDefault` / `allowExecutable` / `maxFileBytes`）
  */
 export function evaluateUploadPaths(files: readonly string[], options: UploadPolicyOptions): UploadEvaluation {
@@ -400,7 +414,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     if (!isInsideDefaults(checked.path, roots) && !options.allowOutsideDefault) {
       return {
         ok: false,
-        code: 'POLICY_DENIED',
+        code: 'FS_OUT_OF_SCOPE',
         message:
           `文件在默认目录之外：${checked.path}\n` +
           `默认目录：${roots.join(' / ')}\n` +
@@ -412,7 +426,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     if (hasDeceptiveName(name)) {
       return {
         ok: false,
-        code: 'INVALID_PARAMS',
+        code: 'FS_TYPE_REJECTED',
         message:
           `文件名含双向控制符/零宽字符：${JSON.stringify(name)}。` +
           '这类字符能让 "xxx.exe" 在资源管理器里显示成 "xxx.pdf"，正常文件名用不到，已拒绝。',
@@ -425,7 +439,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     if (checked.size > maxFileBytes) {
       return {
         ok: false,
-        code: 'POLICY_DENIED',
+        code: 'FS_TOO_LARGE',
         message:
           `文件过大：${name} ${formatBytes(checked.size)}，超过单文件上限 ${formatBytes(maxFileBytes)}。` +
           `需要更大的文件请显式传 maxFileBytes（上限 ${formatBytes(MAX_UPLOAD_BYTES_LIMIT)}）。`,
@@ -435,7 +449,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     if (allowedExtensions !== undefined && !allowedExtensions.has(ext)) {
       return {
         ok: false,
-        code: 'INVALID_PARAMS',
+        code: 'FS_TYPE_REJECTED',
         message: `扩展名 .${ext === '' ? '(无)' : ext} 不在本次允许的类型里（允许：${[...allowedExtensions].join(', ')}）`,
       };
     }
@@ -445,7 +459,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     if ((kind === 'pe' || kind === 'elf') && !allowExecutable) {
       return {
         ok: false,
-        code: 'POLICY_DENIED',
+        code: 'FS_TYPE_REJECTED',
         message: looksExecutable
           ? `默认拒绝上传可执行/脚本文件：${name}（.${ext}）。确认这确实是你要交给对方站点的载荷，请带 allowExecutable: true 重试。`
           : `文件内容与扩展名不符：${name} 实际是可执行文件（扩展名可能被改过），默认拒绝。确认无误请带 allowExecutable: true 重试。`,
@@ -455,7 +469,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     if (looksExecutable && !allowExecutable) {
       return {
         ok: false,
-        code: 'POLICY_DENIED',
+        code: 'FS_TYPE_REJECTED',
         message:
           `默认拒绝上传可执行/脚本文件：${name}（.${ext}）。` +
           '确认这确实是你要交给对方站点的载荷，请带 allowExecutable: true 重试。',
@@ -491,7 +505,7 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
   if (totalBytes > maxTotalBytes) {
     return {
       ok: false,
-      code: 'POLICY_DENIED',
+      code: 'FS_TOO_LARGE',
       message: `本次上传合计 ${formatBytes(totalBytes)}，超过总大小上限 ${formatBytes(maxTotalBytes)}（可用 maxTotalBytes 调整）`,
     };
   }

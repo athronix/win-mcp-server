@@ -42,7 +42,7 @@ function handlerOf(specs: ReturnType<typeof desktopCapabilities>, id: string) {
 const L2 = { traceId: 't', risk: 'L2' as const };
 
 describe('desktop.ui.batch', () => {
-  it('B-01 顺序执行多步并汇总 totals', async () => {
+  it('DBT-001 顺序执行多步并汇总 totals', async () => {
     const { bridge, calls } = fakeBridge({
       'Invoke-UiAction': [{ ref: '@s1:e0', via: 'invoke-pattern' }, { ref: '@s1:e1', via: 'value-pattern' }],
       'Send-UiInput': { action: 'press', sent: true },
@@ -65,7 +65,7 @@ describe('desktop.ui.batch', () => {
     expect(calls.map((c) => c.fn)).toEqual(['Invoke-UiAction', 'Send-UiInput', 'Invoke-UiAction']);
   });
 
-  it('B-02 stopOnError=true（默认）首步失败即停', async () => {
+  it('DBT-002 stopOnError=true（默认）首步失败即停', async () => {
     const error = Object.assign(new Error('STALE_REF: 元素已消失'), { code: 'STALE_REF' });
     const { bridge, calls } = fakeBridge({
       'Invoke-UiAction': [error, { ref: '@s1:e1', via: 'invoke-pattern' }],
@@ -88,7 +88,7 @@ describe('desktop.ui.batch', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('B-03 stopOnError=false 继续执行后续步骤', async () => {
+  it('DBT-003 stopOnError=false 继续执行后续步骤', async () => {
     const error = Object.assign(new Error('STALE_REF: 元素已消失'), { code: 'STALE_REF' });
     const { bridge, calls } = fakeBridge({
       'Invoke-UiAction': [error, { ref: '@s1:e1', via: 'invoke-pattern' }],
@@ -109,7 +109,7 @@ describe('desktop.ui.batch', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('B-04 未知 kind 记为失败并给出错误码', async () => {
+  it('DBT-004 未知 kind 记为失败并给出错误码', async () => {
     const { bridge } = fakeBridge({});
     const specs = desktopCapabilities(bridge);
     const out = (await handlerOf(specs, 'desktop.ui.batch')(
@@ -119,7 +119,7 @@ describe('desktop.ui.batch', () => {
     expect(out.data.results[0]?.code).toBe('INVALID_PARAMS');
   });
 
-  it('B-05 wait 步骤返回命中的 ref；snapshot 步骤返回 snapshotId', async () => {
+  it('DBT-005 wait 步骤返回命中的 ref；snapshot 步骤返回 snapshotId', async () => {
     const { bridge } = fakeBridge({
       'Wait-UiCondition': { matched: true, ref: '@s2:e3', waitedMs: 12, polls: 1 },
       'Get-UiTree': { snapshotId: 2, nodeCount: 40 },

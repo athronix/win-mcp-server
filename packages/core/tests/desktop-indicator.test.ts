@@ -18,7 +18,7 @@ function fakeProcess(pid = 4321): IndicatorProcessLike & { killed: string[] } {
 }
 
 describe('桌面控制指示器', () => {
-  it('I-01 show 以独立进程启动，参数含秒数与脚本路径', () => {
+  it('DIN-001 show 以独立进程启动，参数含秒数与脚本路径', () => {
     let captured: { args: readonly string[]; options: Record<string, unknown> } | undefined;
     const spawnImpl = ((_cmd: string, args: readonly string[], options: Record<string, unknown>) => {
       captured = { args, options };
@@ -36,7 +36,7 @@ describe('桌面控制指示器', () => {
     expect(captured?.options['detached']).toBe(true);
   });
 
-  it('I-02 秒数至少 1（避免 0 让覆盖层立刻消失）', () => {
+  it('DIN-002 秒数至少 1（避免 0 让覆盖层立刻消失）', () => {
     let lastArgs: readonly string[] = [];
     const spawnImpl = ((_cmd: string, args: readonly string[]) => {
       lastArgs = args;
@@ -46,7 +46,7 @@ describe('桌面控制指示器', () => {
     expect(lastArgs[lastArgs.length - 1]).toBe('1');
   });
 
-  it('I-03 hide 会 kill 且 active 归位', () => {
+  it('DIN-003 hide 会 kill 且 active 归位', () => {
     const child = fakeProcess();
     const spawnImpl = (() => child) as unknown as IndicatorSpawn;
     const indicator = createSpawnIndicator({ spawnImpl });
@@ -57,7 +57,7 @@ describe('桌面控制指示器', () => {
     expect(indicator.active).toBe(false);
   });
 
-  it('I-04 重复 show 会先释放上一个进程（不叠加覆盖层）', () => {
+  it('DIN-004 重复 show 会先释放上一个进程（不叠加覆盖层）', () => {
     const children = [fakeProcess(1), fakeProcess(2)];
     let index = 0;
     const spawnImpl = (() => children[index++]!) as unknown as IndicatorSpawn;
@@ -68,14 +68,14 @@ describe('桌面控制指示器', () => {
     expect(children[1]?.killed).toEqual([]);
   });
 
-  it('I-05 disabled 时不 spawn', () => {
+  it('DIN-005 disabled 时不 spawn', () => {
     const spawnImpl = vi.fn();
     const indicator = createSpawnIndicator({ spawnImpl: spawnImpl as unknown as IndicatorSpawn, enabled: false });
     expect(indicator.show(10)).toBeNull();
     expect(spawnImpl).not.toHaveBeenCalled();
   });
 
-  it('I-06 启动异常只上报，不抛出（指示器是装饰）', () => {
+  it('DIN-006 启动异常只上报，不抛出（指示器是装饰）', () => {
     const onError = vi.fn();
     const spawnImpl = (() => {
       throw new Error('spawn ENOENT');
@@ -85,7 +85,7 @@ describe('桌面控制指示器', () => {
     expect(onError).toHaveBeenCalledWith(expect.stringContaining('指示器启动异常'));
   });
 
-  it('I-07 noop 实现满足接口', () => {
+  it('DIN-007 noop 实现满足接口', () => {
     const indicator = createNoopIndicator();
     expect(indicator.show(10)).toBeNull();
     expect(indicator.active).toBe(false);
@@ -105,7 +105,7 @@ function makeIo(state: { idleMs?: number } = {}): ControlIo {
 }
 
 describe('门控与指示器联动', () => {
-  it('G-14 取得租约时点亮指示器，release 时熄灭', async () => {
+  it('DIN-008 取得租约时点亮指示器，release 时熄灭', async () => {
     const child = fakeProcess();
     const indicator = createSpawnIndicator({ spawnImpl: (() => child) as unknown as IndicatorSpawn });
     const gate = new DesktopControlGate({ io: makeIo(), consent: createFixedConsentRunner('allow'), indicator });
@@ -121,7 +121,7 @@ describe('门控与指示器联动', () => {
     expect(indicator.active).toBe(false);
   });
 
-  it('G-15 用户夺回时熄灭指示器', async () => {
+  it('DIN-009 用户夺回时熄灭指示器', async () => {
     let now = 1_000_000;
     let idle = 60_000;
     const io: ControlIo = {
@@ -143,7 +143,7 @@ describe('门控与指示器联动', () => {
     expect(child.killed).toContain('SIGTERM');
   });
 
-  it('G-16 租约空闲超时也熄灭', async () => {
+  it('DIN-010 租约空闲超时也熄灭', async () => {
     let now = 0;
     const child = fakeProcess();
     const indicator = createSpawnIndicator({ spawnImpl: (() => child) as unknown as IndicatorSpawn });

@@ -79,7 +79,7 @@ afterAll(async () => {
 });
 
 describe('CL-007/008 能力定义', () => {
-  it('D-01 desktop 18 个、browser 21 个，ID 三段式；桌面门控表覆盖全部 desktop 能力', () => {
+  it('DBS-001 desktop 18 个、browser 21 个，ID 三段式；桌面门控表覆盖全部 desktop 能力', () => {
     const filler = new PowerShellBridge();
     const desktop = desktopCapabilities(filler);
     const browser = browserCapabilities(filler);
@@ -92,7 +92,7 @@ describe('CL-007/008 能力定义', () => {
     expect(unclassifiedCapabilities(desktop.map((cap) => cap.id))).toEqual([]);
   });
 
-  it('D-02 键鼠类能力都是 L2 且有破坏性标注', () => {
+  it('DBS-002 键鼠类能力都是 L2 且有破坏性标注', () => {
     const filler = new PowerShellBridge();
     const byId = new Map(desktopCapabilities(filler).map((cap) => [cap.id, cap]));
     for (const id of ['desktop.ui.act', 'desktop.input.send']) {
@@ -103,7 +103,7 @@ describe('CL-007/008 能力定义', () => {
     expect(byId.get('desktop.ui.snapshot')?.risk).toBe('L0');
   });
 
-  it('D-02 窗口控制与书签写入为 L2', () => {
+  it('DBS-003 窗口控制与书签写入为 L2', () => {
     const filler = new PowerShellBridge();
     const byId = new Map(
       [...desktopCapabilities(filler), ...browserCapabilities(filler)].map((c) => [c.id, c]),
@@ -115,7 +115,7 @@ describe('CL-007/008 能力定义', () => {
 });
 
 suite('CL-007 desktop 真机', () => {
-  it('D-03 截屏返回 PNG 文件与尺寸', async () => {
+  it('DBS-004 截屏返回 PNG 文件与尺寸', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('desktop.screen.capture')!, { maxWidth: 800 });
     const data = envelope.data as { path: string; width: number; height: number };
@@ -125,7 +125,7 @@ suite('CL-007 desktop 真机', () => {
     tempFiles.push(data.path);
   }, 40_000);
 
-  it('D-04 窗口列表至少返回一个窗口', async () => {
+  it('DBS-005 窗口列表至少返回一个窗口', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('desktop.window.list')!, { maxItems: 5 });
     const data = envelope.data as { count: number; totalVisible: number };
@@ -133,7 +133,7 @@ suite('CL-007 desktop 真机', () => {
     expect(data.count).toBeGreaterThan(0);
   }, 30_000);
 
-  it('D-05 读剪贴板返回字符串（不写入，避免干扰用户）', async () => {
+  it('DBS-006 读剪贴板返回字符串（不写入，避免干扰用户）', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('desktop.clipboard.get')!);
     const data = envelope.data as { text: string; length: number };
@@ -143,14 +143,14 @@ suite('CL-007 desktop 真机', () => {
 });
 
 suite('CL-008 browser 真机', () => {
-  it('B-01 列出浏览器配置文件（可能为空）', async () => {
+  it('DBS-007 列出浏览器配置文件（可能为空）', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('browser.profile.list')!);
     const data = envelope.data as { count: number; items: { profile: string }[] };
     expect(data.count).toBeGreaterThanOrEqual(0);
   }, 30_000);
 
-  it('B-02 读取第一个配置的书签（无配置则跳过）', async () => {
+  it('DBS-008 读取第一个配置的书签（无配置则跳过）', async () => {
     const { gate } = makeGate();
     const profiles = await invoke(gate, registry.get('browser.profile.list')!);
     const list = (profiles.envelope.data as { items: { profilePath?: string; bookmarksPath: string }[] }).items;
@@ -167,7 +167,7 @@ suite('CL-008 browser 真机', () => {
     expect(data.count).toBeLessThanOrEqual(10);
   }, 40_000);
 
-  it('B-03 添加书签首次拦截为 APPROVAL_REQUIRED（不写文件）', async () => {
+  it('DBS-009 添加书签首次拦截为 APPROVAL_REQUIRED（不写文件）', async () => {
     const { gate, store } = makeGate();
     const { envelope, executed } = await invoke(gate, registry.get('browser.bookmark.add')!, {
       profilePath: 'C:\\Users\\towyq\\AppData\\Local\\Google\\Chrome\\User Data\\Default',

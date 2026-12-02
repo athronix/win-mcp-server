@@ -21,7 +21,7 @@ function makeDeps() {
 }
 
 describe('transport 语义（FR-108/109）', () => {
-  it('G-T1 审批请求不置 isError（否则宿主会隐藏审批卡）', () => {
+  it('GWY-001 审批请求不置 isError（否则宿主会隐藏审批卡）', () => {
     const result = toCallResult(
       approvalEnvelope({
         traceId: 'tr_1',
@@ -42,7 +42,7 @@ describe('transport 语义（FR-108/109）', () => {
     expect(result.content[0].type).toBe('text');
   });
 
-  it('G-T2 策略拒绝置 isError=true', () => {
+  it('GWY-002 策略拒绝置 isError=true', () => {
     const result = toCallResult(
       failureEnvelope({
         traceId: 'tr_1',
@@ -53,7 +53,7 @@ describe('transport 语义（FR-108/109）', () => {
     expect(result.isError).toBe(true);
   });
 
-  it('G-T3 成功结果无 isError 且 structuredContent 完整', () => {
+  it('GWY-003 成功结果无 isError 且 structuredContent 完整', () => {
     const result = toCallResult(
       successEnvelope({ traceId: 'tr_1', risk: 'L0', data: { a: 1 }, auditRef: '1:abc' }),
     );
@@ -61,7 +61,7 @@ describe('transport 语义（FR-108/109）', () => {
     expect(result.structuredContent).toMatchObject({ ok: true, traceId: 'tr_1' });
   });
 
-  it('G-T4 instructions 超长即拒绝启动', () => {
+  it('GWY-004 instructions 超长即拒绝启动', () => {
     const registry = new CapabilityRegistry();
     const gate = new ToolGate(makeDeps());
     expect(() =>
@@ -75,7 +75,7 @@ describe('transport 语义（FR-108/109）', () => {
     ).toThrow(/INSTRUCTIONS_TOO_LONG/);
   });
 
-  it('G-T5 正常构造 McpServer', () => {
+  it('GWY-005 正常构造 McpServer', () => {
     const registry = new CapabilityRegistry();
     registry.register({
       id: 'system.info.get',
@@ -94,7 +94,7 @@ describe('transport 语义（FR-108/109）', () => {
     expect(server.isConnected()).toBe(false);
   });
 
-  it('G-T6 非回环绑定被拒绝', async () => {
+  it('GWY-006 非回环绑定被拒绝', async () => {
     const { startHttp } = await import('../src/transport/gateway.js');
     const registry = new CapabilityRegistry();
     const gate = new ToolGate(makeDeps());

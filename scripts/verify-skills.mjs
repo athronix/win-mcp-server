@@ -13,7 +13,7 @@
  *
  * S2/S4 失败即 exit 1；跨域引用只提示不失败。
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -46,8 +46,12 @@ const skillDirs = readdirSync(path.join(ROOT, 'skills'), { withFileTypes: true }
   .map((entry) => entry.name);
 const fromSkills = new Map();
 for (const dir of skillDirs) {
-  const text = read(`skills/${dir}/SKILL.md`);
-  const ids = new Set([...text.matchAll(/`([a-z][a-z0-9]*\.[a-z0-9.]+)`/g)].map((m) => m[1]));
+  // SKILL.md + HANDBOOK.md 都算指引来源：手册里提到的工具同样必须真实存在
+  const skill = read(`skills/${dir}/SKILL.md`);
+  const handbookPath = `skills/${dir}/HANDBOOK.md`;
+  const text = existsSync(handbookPath) ? skill + String.fromCharCode(10) + read(handbookPath) : skill;
+  // 只认六大域开头的 ID：手册里会用反引号包裹文件名（如 reportexe.pdf），不该当工具
+  const ids = new Set([...text.matchAll(/`((?:system|shell|apps|resource|desktop|browser)\.[a-z0-9.]+)`/g)].map((m) => m[1]));
   fromSkills.set(dir, ids);
 }
 

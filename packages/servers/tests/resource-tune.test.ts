@@ -42,7 +42,7 @@ const L1 = { traceId: 't1', risk: 'L1' as const };
 const L2 = { traceId: 't2', risk: 'L2' as const };
 
 describe('resource.tune 计划', () => {
-  it('R-01 可应用的 key → ready，且快照在 apply 之前建立', async () => {
+  it('RTN-001 可应用的 key → ready，且快照在 apply 之前建立', async () => {
     const { bridge, calls } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const out = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['explorer.menu-delay'] }, L1)) as {
@@ -55,7 +55,7 @@ describe('resource.tune 计划', () => {
     expect(out.warnings[0]).toContain('回滚用 resource.tune.rollback');
   });
 
-  it('R-02 未提权 + 需要管理员的 key → blocked 并说明原因', async () => {
+  it('RTN-002 未提权 + 需要管理员的 key → blocked 并说明原因', async () => {
     const { bridge } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const out = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['system.network-throttling'] }, L1)) as {
@@ -65,7 +65,7 @@ describe('resource.tune 计划', () => {
     expect(out.data.plan.blockers[0]).toContain('管理员权限');
   });
 
-  it('R-03 未知 key → blocked（目录是白名单，不接受任意注册表写入）', async () => {
+  it('RTN-003 未知 key → blocked（目录是白名单，不接受任意注册表写入）', async () => {
     const { bridge } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const out = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['hack.anything'] }, L1)) as {
@@ -75,7 +75,7 @@ describe('resource.tune 计划', () => {
     expect(out.data.plan.blockers[0]).toContain('未知 key');
   });
 
-  it('R-04 blocked 计划执行 → PLAN_BLOCKED，不调用 apply', async () => {
+  it('RTN-004 blocked 计划执行 → PLAN_BLOCKED，不调用 apply', async () => {
     const { bridge, calls } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const planned = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['system.network-throttling'] }, L1)) as {
@@ -90,7 +90,7 @@ describe('resource.tune 计划', () => {
     expect(calls.some((c) => c.fn === 'Invoke-TuningApply')).toBe(false);
   });
 
-  it('R-05 ready 计划执行 → 调用 apply，带 snapshotId 与回滚提示', async () => {
+  it('RTN-005 ready 计划执行 → 调用 apply，带 snapshotId 与回滚提示', async () => {
     const { bridge, calls } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const planned = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['explorer.menu-delay'] }, L1)) as {
@@ -107,7 +107,7 @@ describe('resource.tune 计划', () => {
     expect(out.effectState).toBe('committed');
   });
 
-  it('R-06 keys 与预览不一致 → PLAN_MISMATCH', async () => {
+  it('RTN-006 keys 与预览不一致 → PLAN_MISMATCH', async () => {
     const { bridge } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const planned = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['explorer.menu-delay'] }, L1)) as {
@@ -121,7 +121,7 @@ describe('resource.tune 计划', () => {
     ).rejects.toMatchObject({ toolError: { code: 'PLAN_MISMATCH' } });
   });
 
-  it('R-07 planId 一次性', async () => {
+  it('RTN-007 planId 一次性', async () => {
     const { bridge } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const planned = (await handlerOf(specs, 'resource.tune.plan')({ keys: ['explorer.menu-delay'] }, L1)) as {
@@ -134,7 +134,7 @@ describe('resource.tune 计划', () => {
     });
   });
 
-  it('R-08 部分失败 → effectState=unknown 并提示可回滚', async () => {
+  it('RTN-008 部分失败 → effectState=unknown 并提示可回滚', async () => {
     const { bridge } = fakeBridge({
       'Invoke-TuningApply': { appliedCount: 1, failedCount: 1, failures: [{ key: 'x', code: 'ADMIN_REQUIRED' }] },
     });
@@ -150,14 +150,14 @@ describe('resource.tune 计划', () => {
     expect(out.warnings?.[0]).toContain('可用快照回滚');
   });
 
-  it('R-09 rollback 把 snapshotId 透传给后端', async () => {
+  it('RTN-009 rollback 把 snapshotId 透传给后端', async () => {
     const { bridge, calls } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     await handlerOf(specs, 'resource.tune.rollback')({ snapshotId: '22222222-2222-2222-2222-222222222222' }, L2);
     expect(calls[0]?.args['SnapshotId']).toBe('22222222-2222-2222-2222-222222222222');
   });
 
-  it('R-10 rollback 的错误码透传（路径注入 → INVALID_PARAMS）', async () => {
+  it('RTN-010 rollback 的错误码透传（路径注入 → INVALID_PARAMS）', async () => {
     const error = Object.assign(new Error('INVALID_PARAMS: snapshotId 必须是 GUID'), { code: 'INVALID_PARAMS' });
     const { bridge } = fakeBridge({ 'Restore-TuningSnapshot': error });
     const specs = resourceCapabilities(bridge);
@@ -166,7 +166,7 @@ describe('resource.tune 计划', () => {
     ).rejects.toMatchObject({ toolError: { code: 'INVALID_PARAMS' } });
   });
 
-  it('R-11 catalog / snapshots 只读能力可调用', async () => {
+  it('RTN-011 catalog / snapshots 只读能力可调用', async () => {
     const { bridge } = fakeBridge();
     const specs = resourceCapabilities(bridge);
     const catalog = (await handlerOf(specs, 'resource.tune.catalog')({}, L1)) as { data: { count: number; elevated: boolean } };

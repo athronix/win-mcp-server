@@ -1,0 +1,54 @@
+name: check
+
+# 本仓库的门禁全在 npm 脚本里（typecheck / 3 类一致性门禁 / 430 条测试 / 7 类 headless 冒烟），
+# CI 只负责"每次改动都真的跑一遍"。
+#
+# 刻意不跑 GUI 冒烟（smoke:desktop / uia-events / recorder / plan / tune）：
+# 它们会移动鼠标、依赖真实桌面窗口，在 runner 上必然 flaky。
+# 发布前由人按 docs/02-design/TEST-PLAN-v0.25.0.md §6 的清单跑 `npm run check:gui`。
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    name: headless gate（Windows + Node 22）
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      # check = typecheck → verify:index → verify:skills → test → smoke×6
+      # 顺序是有意的：索引/技能一致性比测试快（~1s），先失败先停
+      - name: 门禁 + 测试 + headless 冒烟
+        run: npm run check
+
+      - name: 文档-代码一致性
+        run: npm run verify:docs
+
+      # 失败时把冒烟细节留下来，方便判断是环境问题还是代码问题
+      - name: 环境信息（失败排查用）
+        if: failure()
+        run: |
+          node --version
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion'
+          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Edge\Application" -ErrorAction SilentlyContinue | Select-Object -First 3

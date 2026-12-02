@@ -94,21 +94,21 @@ const attachOopif = (fake: FakeCdp): void => {
 };
 
 describe('page.upload', () => {
-  it('U-01 非当前快照的 ref → STALE_REF', async () => {
+  it('UPL-001 非当前快照的 ref → STALE_REF', async () => {
     const fake = new FakeCdp();
     const page = await PageController.attach(fake.asClient(), 'T1');
     await page.snapshot({ maxNodes: 100 });
     await expect(page.upload(formatBrowserRef(99, 0), ['C:/a.txt'])).rejects.toMatchObject({ code: 'STALE_REF' });
   });
 
-  it('U-02 ref 在当前快照里没有条目 → STALE_REF', async () => {
+  it('UPL-002 ref 在当前快照里没有条目 → STALE_REF', async () => {
     const fake = new FakeCdp();
     const page = await PageController.attach(fake.asClient(), 'T1');
     await page.snapshot({ maxNodes: 100 });
     await expect(page.upload(formatBrowserRef(1, 7), ['C:/a.txt'])).rejects.toMatchObject({ code: 'STALE_REF' });
   });
 
-  it('U-03 正常上传会先 DOM.enable，再用 returnByValue=false 拿 objectId', async () => {
+  it('UPL-003 正常上传会先 DOM.enable，再用 returnByValue=false 拿 objectId', async () => {
     const fake = new FakeCdp();
     const page = await PageController.attach(fake.asClient(), 'T1');
     await page.snapshot({ maxNodes: 100 });
@@ -129,7 +129,7 @@ describe('page.upload', () => {
     expect(setFiles?.params).toMatchObject({ files: ['C:/tmp/a.txt'], objectId: 'obj-S1' });
   });
 
-  it('U-04 OOPIF 里的 file input 用 OOPIF 的 session 与 localIndex', async () => {
+  it('UPL-004 OOPIF 里的 file input 用 OOPIF 的 session 与 localIndex', async () => {
     const fake = new FakeCdp();
     const page = await PageController.attach(fake.asClient(), 'T1');
     attachOopif(fake);
@@ -154,7 +154,7 @@ describe('page.upload', () => {
     expect(String(evalCall?.params['expression'] ?? '')).toContain('__wmcRefs[0]');
   });
 
-  it('U-05 CDP 报"不是 file input" → 转成 INVALID_PARAMS 并说明原因', async () => {
+  it('UPL-005 CDP 报"不是 file input" → 转成 INVALID_PARAMS 并说明原因', async () => {
     const fake = new FakeCdp({ setFilesError: 'DOM.setFileInputFiles: Node is not a file input element' });
     const page = await PageController.attach(fake.asClient(), 'T1');
     await page.snapshot({ maxNodes: 100 });
@@ -164,7 +164,7 @@ describe('page.upload', () => {
     });
   });
 
-  it('U-06 回读数量与请求不一致时如实返回（不假装成功）', async () => {
+  it('UPL-006 回读数量与请求不一致时如实返回（不假装成功）', async () => {
     const fake = new FakeCdp({
       evaluate: (sessionId, expression, byValue) => {
         if (expression.includes('__wmcGen')) {
@@ -189,7 +189,7 @@ describe('page.upload', () => {
     expect(out.names).toEqual([]);
   });
 
-  it('U-07 空 files → INVALID_PARAMS，不发任何 CDP 调用', async () => {
+  it('UPL-007 空 files → INVALID_PARAMS，不发任何 CDP 调用', async () => {
     const fake = new FakeCdp();
     const page = await PageController.attach(fake.asClient(), 'T1');
     await page.snapshot({ maxNodes: 100 });
@@ -200,7 +200,7 @@ describe('page.upload', () => {
 });
 
 describe('嵌套 OOPIF 附着', () => {
-  it('U-08 第二层（父是 OOPIF）也会被接管，并记录父 session', async () => {
+  it('UPL-008 第二层（父是 OOPIF）也会被接管，并记录父 session', async () => {
     const fake = new FakeCdp({
       evaluate: (sessionId, expression) => {
         if (!expression.includes('__wmcGen')) return {};
@@ -223,7 +223,7 @@ describe('嵌套 OOPIF 附着', () => {
     expect(snap.nodes.map((item) => item.name)).toEqual(['n-S1', 'n-OOPIF_A', 'n-OOPIF_B']);
   });
 
-  it('U-09 未知来源 session 的子 target 不接管', async () => {
+  it('UPL-009 未知来源 session 的子 target 不接管', async () => {
     const fake = new FakeCdp();
     const page = await PageController.attach(fake.asClient(), 'T1');
     fake.emit('Target.attachedToTarget', { sessionId: 'STRANGER', targetInfo: { type: 'iframe', targetId: 'FRAME_X', url: 'http://x/' } }, 'S_OTHER');
@@ -231,7 +231,7 @@ describe('嵌套 OOPIF 附着', () => {
     expect(snap.oopifFrames).toBe(0);
   });
 
-  it('U-10 父 frame 断开时，整棵子树一起摘掉', async () => {
+  it('UPL-010 父 frame 断开时，整棵子树一起摘掉', async () => {
     const fake = new FakeCdp({
       evaluate: (sessionId, expression) => {
         if (!expression.includes('__wmcGen')) return {};

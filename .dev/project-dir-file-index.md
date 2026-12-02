@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.27.0
+> 最后更新：2026-12-02 · 版本 v0.28.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -29,7 +29,7 @@
 | 文件 | 职责 | 需求 |
 |---|---|---|
 | `contracts/risk.ts` | RiskLevel、rank、比较 | FR-102 |
-| `contracts/errors.ts` | 错误码与 `makeError`/`isToolError` | FR-109 |
+| `contracts/errors.ts` | 31 个错误码（含 5 个 `FS_*` 细分）+ `makeError`/`isToolError` | FR-109 / CL-040 |
 | `contracts/capability.ts` | Domain/CapabilitySpec/Capability/Handler/EffectState | FR-101 |
 | `contracts/envelope.ts` | 统一返回、ApprovalPayload、三个 envelope 工厂 | FR-109 |
 | `contracts/index.ts` | 汇总导出 | — |
@@ -50,7 +50,7 @@
 | `approval/store.ts` | 审批表、TTL、一次性消费 | FR-104 |
 | `approval/policy-control.ts` | 防自我放权判定 | FR-104 |
 | `approval/gate.ts` | 8 步编排（`run` / `runPolicyControl`） | FR-104 |
-| `audit/chain.ts` | HashChain、脱敏、`verify(entries?)` | FR-105 |
+| `audit/chain.ts` | HashChain、脱敏、`verify(entries?)`、可选落盘 + `verifyFile()` | FR-105 / CL-040 |
 | `guard/expect.ts` | `expect[]` 断言求值（≤16 条） | FR-106 |
 | `guard/ledger.ts` | effect_state 账本、禁盲重试 | FR-106 |
 | `taskmgr/semaphore.ts` | 分类信号量（DESKTOP=1 等） | FR-107 |
@@ -81,7 +81,7 @@
 | `desktop/control-policy.ts` | CONTROL_TABLE（direct/possible/other），未登记 fail-closed；`desktop.ui.focused` 归 other | CL-011 / CL-031 |
 | `desktop/uia-events.ts` | UIA 事件行协议解析、property 快速路径 | CL-017 / CL-020 / CL-021 |
 | `desktop/recorder.ts` | 录制裁剪：`foldActions` / `diffText` / `deriveEdits` / `RecordingStore`；差分模式编辑键去重、delete 步 | CL-023 / CL-026 / CL-030 |
-| `index.ts` | 包公开 API | — |
+| `core/src/index.ts` | 包公开 API | — |
 
 ## `packages/core/ps/`（PowerShell 侧）
 
@@ -100,7 +100,7 @@
 | `uia-event-agent.ps1` | STA + `Application.Run()` 事件代理；行协议 `READY｜` / `EVT｜` / `DONE｜` |
 | `uia-record-agent.ps1` | 低级钩子录制代理；只记坐标 + `WindowFromPoint`，语义由 Node 侧异步反查 |
 
-## `packages/core/tests/`（20 文件 / 259 条）
+## `packages/core/tests/`（21 文件 / 268 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -121,27 +121,29 @@
 | `desktop-indicator.test.ts` | 10 | 指示器生命周期（失败不影响门控） |
 | `plan.test.ts` | 14 | planId 指纹 / 一次性 / TTL / LRU |
 | `uia-events.test.ts` | 9 | 事件行协议 / property 快速路径 |
+| `audit-file.test.ts` | 7 | 审计落盘：续接 / 篡改定位 / 降级 / 尾部损坏（CL-040） |
 | `lane-router.test.ts` | 6 | 桥分道路由 / 懒启动 / 并发不阻塞 / 桌面分道规则（CL-038） |
-| `skills-surface.test.ts` | 11 | SOP 解析 / 目录加载 / 能力清单 / 注册（CL-035） |
+| `skills-surface.test.ts` | 13 | SOP 解析 / 目录加载 / 能力清单 / 注册（CL-035） |
 | `recorder.test.ts` | 30 | 折叠聚合 / focus 插入 / 文本差分 / 删除段（delete） |
 
 ## `packages/servers/src/`（7 目录 21 文件）
 
 | 文件 | 能力数 | 职责 |
 |---|---|---|
-| `system/capabilities.ts` + `bin.ts` | 13 | 概览/服务/进程/事件日志/任务/注册表/启动项/网络/设置备份 |
-| `shell/capabilities.ts` + `bash-classify.ts` + `bin.ts` | 4 | Git-Bash 受控执行 + bash 危险语法分级 |
-| `apps/capabilities.ts` + `plan.ts` + `bin.ts` | 8 | winget 查询/计划/应用、应用清单、启动应用 |
-| `resource/capabilities.ts` + `bin.ts` | 9 | 指标/卷空间/清理分析/清理/调优目录/计划/应用/回滚/快照 |
-| `desktop/capabilities.ts` + `bin.ts` | 18 | 截图/窗口/剪贴板/UIA 快照/act/wait/watch/events/batch/input/control/recorder |
-| `browser/capabilities.ts` + `bin.ts` | 21 | 配置/书签/打开 URL/CDP（status/launch/attach/navigate/snapshot/act/wait/frames/batch/screenshot/tabs/eval/upload/download/downloads/tab.close） |
+| `system/capabilities.ts` + `system/bin.ts` | 13 | 概览/服务/进程/事件日志/任务/注册表/启动项/网络/设置备份 |
+| `shell/capabilities.ts` + `shell/bash-classify.ts` + `shell/bin.ts` | 4 | Git-Bash 受控执行 + bash 危险语法分级 |
+| `apps/capabilities.ts` + `apps/plan.ts` + `apps/bin.ts` | 8 | winget 查询/计划/应用、应用清单、启动应用 |
+| `resource/capabilities.ts` + `resource/bin.ts` | 9 | 指标/卷空间/清理分析/清理/调优目录/计划/应用/回滚/快照 |
+| `desktop/capabilities.ts` + `desktop/bin.ts` | 18 | 截图/窗口/剪贴板/UIA 快照/act/wait/watch/events/batch/input/control/recorder |
+| `browser/capabilities.ts` + `browser/bin.ts` | 21 | 配置/书签/打开 URL/CDP（status/launch/attach/navigate/snapshot/act/wait/frames/batch/screenshot/tabs/eval/upload/download/downloads/tab.close） |
 | `browser/cdp.ts` | — | CDP 连接（`swapLoopbackHost` / `connectEndpoint` / `fetchVersion` / `targetIdOf`） |
 | `browser/page.ts` | — | PageController：快照合并 / OOPIF / 遮挡传递 / act / wait / upload |
 | `browser/runtime.ts` | — | 浏览器生命周期、tab 管理、下载监听与完成判定 |
 | `browser/eval-guard.ts` | — | eval 脚本内容护栏：7 类敏感 API 检测（CL-036） |
-| `browser/fs.ts` | — | 上传路径+内容策略（大小/可执行/RTLO 伪装/白名单/zip 中央目录扫描）、下载结果识别、文件头嗅探 |
+| `browser/fs.ts` | — |（上传路径/内容/容器策略，拒绝码为 `FS_*` 系列） | 上传路径+内容策略（大小/可执行/RTLO 伪装/白名单/zip 中央目录扫描）、下载结果识别、文件头嗅探 |
 | `shared/errors.ts` | — | `guard()` / `toToolError()` / ToolFailure 直通 |
 | `shared/runner.ts` | — | 能力 → 桥调用的统一封装 |
+| `servers/src/index.ts` | — | `@win-mcp/servers` 包公开 API（6 个 server 的能力工厂 + runServer） |
 
 ## `packages/servers/tests/`（14 文件 / 171 条）
 
@@ -196,6 +198,8 @@
 | `skills/win-apps/SKILL.md` | winget 计划/应用流程 |
 | `skills/win-resource/SKILL.md` | 磁盘/清理/调优回滚 SOP |
 | `skills/win-desktop/SKILL.md` | UIA 快照/动作/门控/录制 SOP |
+| `skills/win-desktop/HANDBOOK.md` | 深度手册：门控租约 / ref 策略 / 等待三件套 / 录制四边界 / IME（CL-040） |
+| `skills/win-browser/HANDBOOK.md` | 深度手册：连接方式 / target 坑 / ref 生命周期 / OOPIF / 上传三闸 / eval 边界（CL-040） |
 | `skills/win-browser/SKILL.md` | CDP 快照/动作/iframe/上传下载 SOP |
 
 ## `examples/`
@@ -233,6 +237,7 @@
 | `05-delivery/RELEASE-v0.25.0.md` | Phase 7（review & proposal 版） | ✅ |
 | `05-delivery/RELEASE-v0.26.0.md` | Phase 7（skills 协议出口 + eval 护栏） | ✅ |
 | `05-delivery/RELEASE-v0.27.0.md` | Phase 7（能力层冒烟 + 桥分道） | ✅ |
+| `05-delivery/RELEASE-v0.28.0.md` | Phase 7（门禁 + 编号 + CI） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -246,6 +251,8 @@
 | `changes/CL-035.md` | Phase 7（skills 以 prompts/resources 暴露） | ✅ |
 | `changes/CL-036.md` | Phase 7（eval 内容护栏） | ✅ |
 | `changes/CL-037-038.md` | Phase 7（能力层契约冒烟 + 桥分道） | ✅ |
+| `changes/CL-039.md` | Phase 7（门禁 I3 精确化 + 用例编号统一 + CI） | ✅ |
+| `changes/CL-040.md` | Phase 7（错误码细分 + 审计落盘 + 深度手册） | ✅ |
 
 ## 索引自检（每次提交前）
 

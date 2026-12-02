@@ -32,6 +32,8 @@ export interface SkillDocument {
   server: string;
   markdown: string;
   prompts: SkillPrompt[];
+  /** 深度手册（可选）：比 SKILL.md 更细的坑与取舍 */
+  handbook?: string;
 }
 
 /** 小标题里的引号/标点会进 prompt 描述，统一去掉外层引号 */
@@ -98,7 +100,9 @@ export function loadSkill(root: string, server: string): SkillDocument | null {
   const target = existsSync(file) ? file : existsSync(alt) ? alt : null;
   if (target === null) return null;
   const markdown = readFileSync(target, 'utf8');
-  return { server, markdown, prompts: parseSopPrompts(markdown, server) };
+  const handbookPath = path.join(path.dirname(target), 'HANDBOOK.md');
+  const handbook = existsSync(handbookPath) ? readFileSync(handbookPath, 'utf8') : undefined;
+  return { server, markdown, prompts: parseSopPrompts(markdown, server), ...(handbook !== undefined ? { handbook } : {}) };
 }
 
 /** skills 根目录：从入口脚本往上找 `skills/`（最多 6 层），找不到就返回 null */
@@ -135,6 +139,7 @@ export function capabilitiesSnapshot(specs: readonly CapabilitySpec[]): Record<s
 }
 
 export const SKILLS_URI_PREFIX = 'win-mcp://skills/';
+export const HANDBOOK_URI_PREFIX = 'win-mcp://handbooks/';
 export const CAPABILITIES_URI = 'win-mcp://capabilities';
 
 export interface SkillSurfaceOptions {
@@ -182,6 +187,28 @@ export function registerSkillSurface(server: McpServer, options: SkillSurfaceOpt
       }),
     );
     resources.push(`${SKILLS_URI_PREFIX}${options.server}`);
+
+    if (doc.handbook !== undefined) {
+      server.registerResource(
+        `${options.server}-handbook`,
+        `${HANDBOOK_URI_PREFIX}${options.server}`,
+        {
+          title: `win-${options.server} 深度手册`,
+          description: `win-${options.server} 的取舍与踩坑（比 SKILL.md 更细）`,
+          mimeType: 'text/markdown',
+        },
+        () => ({
+          contents: [
+            {
+              uri: `${HANDBOOK_URI_PREFIX}${options.server}`,
+              mimeType: 'text/markdown',
+              text: doc.handbook ?? '',
+            },
+          ],
+        }),
+      );
+      resources.push(`${HANDBOOK_URI_PREFIX}${options.server}`);
+    }
 
     for (const prompt of doc.prompts) {
       server.registerPrompt(

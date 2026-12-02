@@ -15,7 +15,7 @@ const baseInput = {
 };
 
 describe('FR-105 审计链', () => {
-  it('U-01 追加并串联 prevHash', () => {
+  it('AUD-001 追加并串联 prevHash', () => {
     const chain = makeChain();
     const first = chain.append({ ...baseInput, outcome: 'approval_required' });
     const second = chain.append({ ...baseInput, outcome: 'executed' });
@@ -26,14 +26,14 @@ describe('FR-105 审计链', () => {
     expect(third.prevHash).toBe(second.hash);
   });
 
-  it('U-02 链校验通过', () => {
+  it('AUD-002 链校验通过', () => {
     const chain = makeChain();
     chain.append({ ...baseInput, outcome: 'executed' });
     chain.append({ ...baseInput, outcome: 'denied' });
     expect(chain.verify()).toEqual({ valid: true });
   });
 
-  it('U-03 篡改可检出并定位', () => {
+  it('AUD-003 篡改可检出并定位', () => {
     const chain = makeChain();
     chain.append({ ...baseInput, outcome: 'executed' });
     chain.append({ ...baseInput, outcome: 'executed' });
@@ -46,7 +46,7 @@ describe('FR-105 审计链', () => {
     expect(verdict.brokenAtSeq).toBe(2);
   });
 
-  it('U-04 敏感参数脱敏且长串截断', () => {
+  it('AUD-004 敏感参数脱敏且长串截断', () => {
     const redacted = redactParams({
       password: 'p@ss',
       token: 'abc',
@@ -64,7 +64,7 @@ describe('FR-105 审计链', () => {
     expect(String(redacted.long)).toMatch(/truncated/);
   });
 
-  it('U-05 entries 返回副本，不暴露内部状态', () => {
+  it('AUD-005 entries 返回副本，不暴露内部状态', () => {
     const chain = makeChain();
     chain.append({ ...baseInput, outcome: 'executed' });
     const snapshot = chain.entries();
@@ -73,7 +73,7 @@ describe('FR-105 审计链', () => {
     expect(chain.verify().valid).toBe(true);
   });
 
-  it('U-06 可按 traceId 检索', () => {
+  it('AUD-006 可按 traceId 检索', () => {
     const chain = makeChain();
     chain.append({ ...baseInput, outcome: 'approval_required' });
     chain.append({ ...baseInput, traceId: 'tr_2', outcome: 'executed' });

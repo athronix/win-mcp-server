@@ -30,7 +30,7 @@ function fakeBridge(name: string, delayMs = 0) {
 }
 
 describe('桥分道路由（CL-037）', () => {
-  it('L-01 不同函数名路由到不同 lane，各自只收到自己的调用', async () => {
+  it('LAN-001 不同函数名路由到不同 lane，各自只收到自己的调用', async () => {
     const created: Record<string, ReturnType<typeof fakeBridge>> = {};
     const router = new BridgeLaneRouter({
       factory: () => {
@@ -48,7 +48,7 @@ describe('桥分道路由（CL-037）', () => {
     expect(byLane).toEqual([['Get-WindowList'], ['Get-UiTree']]);
   });
 
-  it('L-02 慢 lane 不阻塞快 lane（并发时快调用先返回）', async () => {
+  it('LAN-002 慢 lane 不阻塞快 lane（并发时快调用先返回）', async () => {
     let index = 0;
     const router = new BridgeLaneRouter({
       factory: () => {
@@ -67,7 +67,7 @@ describe('桥分道路由（CL-037）', () => {
     expect(order).toEqual(['uia', 'main']);
   });
 
-  it('L-03 lane 懒启动：没调用过的 lane 不创建', async () => {
+  it('LAN-003 lane 懒启动：没调用过的 lane 不创建', async () => {
     let created = 0;
     const router = new BridgeLaneRouter({
       factory: () => {
@@ -82,7 +82,7 @@ describe('桥分道路由（CL-037）', () => {
     expect(created).toBe(1);
   });
 
-  it('L-04 status 汇总各 lane（running/restarts/pending 相加）', async () => {
+  it('LAN-004 status 汇总各 lane（running/restarts/pending 相加）', async () => {
     let index = 0;
     const router = new BridgeLaneRouter({
       factory: () => {
@@ -99,7 +99,7 @@ describe('桥分道路由（CL-037）', () => {
     expect(status.lanes.every((item) => item.running)).toBe(true);
   });
 
-  it('L-05 stop 会停掉所有已创建的 lane', async () => {
+  it('LAN-005 stop 会停掉所有已创建的 lane', async () => {
     const bridges: { stopCalls: number; stop: () => Promise<void> }[] = [];
     const router = new BridgeLaneRouter({
       factory: () => {
@@ -122,7 +122,7 @@ describe('桥分道路由（CL-037）', () => {
     expect(bridges.every((item) => item.stopCalls === 1)).toBe(true);
   });
 
-  it('L-06 桌面分道规则：UIA/输入走 uia，窗口/截图走 main', () => {
+  it('LAN-006 桌面分道规则：UIA/输入走 uia，窗口/截图走 main', () => {
     expect(desktopLaneOf('module', { function: 'Get-UiTree' })).toBe('uia');
     expect(desktopLaneOf('module', { function: 'Invoke-UiAction' })).toBe('uia');
     expect(desktopLaneOf('module', { function: 'Send-UnicodeText' })).toBe('uia');

@@ -18,7 +18,7 @@ const rawClick = (atMs: number, x = 10, y = 20) => ({
 });
 
 describe('foldActions：把原始钩子事件折成可重放动作', () => {
-  it('R-01 连续字符聚合成一个 type', () => {
+  it('REC-001 连续字符聚合成一个 type', () => {
     const actions = foldActions(
       [rawKey(0, 'a'), rawKey(80, 'b'), rawKey(160, 'c')],
       true,
@@ -27,33 +27,33 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
     expect(actions[0]).toMatchObject({ kind: 'type', text: 'abc' });
   });
 
-  it('R-02 间隔超过 1.5 秒就断开成两个 type', () => {
+  it('REC-002 间隔超过 1.5 秒就断开成两个 type', () => {
     const actions = foldActions([rawKey(0, 'a'), rawKey(2000, 'b')], true);
     expect(actions).toHaveLength(2);
     expect(actions.map((item) => item.text)).toEqual(['a', 'b']);
   });
 
-  it('R-03 点击会打断正在累积的文本', () => {
+  it('REC-003 点击会打断正在累积的文本', () => {
     const actions = foldActions([rawKey(0, 'a'), rawClick(100), rawKey(200, 'b')], true);
     expect(actions.map((item) => item.kind)).toEqual(['type', 'click', 'type']);
     expect(actions[0]?.text).toBe('a');
     expect(actions[2]?.text).toBe('b');
   });
 
-  it('R-04 captureText=false 时不聚合，每个按键各记一条（不含内容）', () => {
+  it('REC-004 captureText=false 时不聚合，每个按键各记一条（不含内容）', () => {
     const actions = foldActions([rawKey(0, 'a'), rawKey(80, 'b')], false);
     expect(actions).toHaveLength(2);
     expect(actions.every((item) => item.kind === 'key')).toBe(true);
     expect(actions.every((item) => item.text === undefined)).toBe(true);
   });
 
-  it('R-05 特殊键即便开了 captureText 也单独成 key（char 为空）', () => {
+  it('REC-005 特殊键即便开了 captureText 也单独成 key（char 为空）', () => {
     const actions = foldActions([rawKey(0, 'a'), rawKey(100, '', 13), rawKey(200, 'b')], true);
     expect(actions.map((item) => item.kind)).toEqual(['type', 'key', 'type']);
     expect(actions[1]?.vk).toBe(13);
   });
 
-  it('R-06 点击保留元素语义与窗口归属（前面自动补一条 focus）', () => {
+  it('REC-006 点击保留元素语义与窗口归属（前面自动补一条 focus）', () => {
     const actions = foldActions(
       [
         {
@@ -85,12 +85,12 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
     });
   });
 
-  it('R-07 滚轮带上增量', () => {
+  it('REC-007 滚轮带上增量', () => {
     const actions = foldActions([{ atMs: 1, kind: 'wheel', x: 3, y: 4, delta: -120 }], false);
     expect(actions[0]).toMatchObject({ kind: 'wheel', delta: -120 });
   });
 
-  it('R-14 窗口切换会插 focus（同一窗口连续动作不重复插）', () => {
+  it('REC-008 窗口切换会插 focus（同一窗口连续动作不重复插）', () => {
     const actions = foldActions(
       [
         { atMs: 10, kind: 'click', x: 1, y: 1, button: 'left', windowHandle: 100, windowTitle: 'A' },
@@ -105,7 +105,7 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
     expect(actions[3]?.windowTitle).toBe('B');
   });
 
-  it('R-15 拿不到窗口句柄时不臆造 focus', () => {
+  it('REC-009 拿不到窗口句柄时不臆造 focus', () => {
     const actions = foldActions([rawClick(0), rawClick(50)], false);
     expect(actions.every((item) => item.kind === 'click')).toBe(true);
   });
@@ -114,7 +114,7 @@ describe('foldActions：把原始钩子事件折成可重放动作', () => {
 describe('IME 组字：焦点文本采样 + 差分', () => {
   const sample = (atMs: number, value: string, key = '1:edit:search') => ({ atMs, key, value, windowHandle: 1 });
 
-  it('R-16 diffText 用前缀/后缀夹逼，组字替换能还原成"插入了什么"', () => {
+  it('REC-010 diffText 用前缀/后缀夹逼，组字替换能还原成"插入了什么"', () => {
     expect(diffText('', '你')).toEqual({ inserted: '你', removed: '' });
     expect(diffText('ni', '你')).toEqual({ inserted: '你', removed: 'ni' });
     expect(diffText('ab', 'ab')).toBeNull();
@@ -122,7 +122,7 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(diffText('hello', 'heo')).toEqual({ inserted: '', removed: 'll' });
   });
 
-  it('R-17 deriveEdits 按"连续输入段"取差：组字过程只留最终结果，不同元素互不干扰', () => {
+  it('REC-011 deriveEdits 按"连续输入段"取差：组字过程只留最终结果，不同元素互不干扰', () => {
     const edits = deriveEdits([
       sample(10, ''),
       sample(40, 'n'),
@@ -138,12 +138,12 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(edits[1]?.key).toBe('2:edit:other');
   });
 
-  it('R-17b 停顿超过 1.5 秒会切成两段输入', () => {
+  it('REC-012b 停顿超过 1.5 秒会切成两段输入', () => {
     const edits = deriveEdits([sample(0, ''), sample(100, 'abc'), sample(3000, 'abcdef')]);
     expect(edits.map((item) => item.inserted)).toEqual(['abc', 'def']);
   });
 
-  it('R-17c 稠密采样（每 120ms）下停顿仍能切段（切段依据是"值变化时刻"，不是采样时刻）', () => {
+  it('REC-013c 稠密采样（每 120ms）下停顿仍能切段（切段依据是"值变化时刻"，不是采样时刻）', () => {
     // 打 abc → 停 1.8s → 退格 1 次 → 停 1.8s → 打 d，采样每 120ms 一次
     const dense: { atMs: number; key: string; value: string; windowHandle?: number }[] = [];
     const push = (from: number, to: number, value: string) => {
@@ -163,7 +163,7 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     ]);
   });
 
-  it('R-18 有采样结果时用 uia-diff 文本，ASCII 字符键不再单独成步（特殊键保留）', () => {
+  it('REC-014 有采样结果时用 uia-diff 文本，ASCII 字符键不再单独成步（特殊键保留）', () => {
     const actions = foldActions(
       [
         rawKey(0, 'n', 78),
@@ -181,13 +181,13 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(actions.find((item) => item.kind === 'key')?.vk).toBe(9);
   });
 
-  it('R-19 没有采样结果时退回 keymap（英文仍可用）', () => {
+  it('REC-015 没有采样结果时退回 keymap（英文仍可用）', () => {
     const actions = foldActions([rawKey(0, 'a'), rawKey(40, 'b')], true, { edits: [] });
     expect(actions).toHaveLength(1);
     expect(actions[0]).toMatchObject({ kind: 'type', text: 'ab', textSource: 'keymap' });
   });
 
-  it('R-20 采样时间戳与钩子时间戳合并后按时间重排', () => {
+  it('REC-016 采样时间戳与钩子时间戳合并后按时间重排', () => {
     const actions = foldActions(
       [
         rawClick(100, 5, 5),
@@ -201,19 +201,19 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(body.map((item) => item.atMs)).toEqual([100, 200, 400]);
   });
 
-  it('R-21 纯删除也产出 edit（否则重放少删一次）', () => {
+  it('REC-017 纯删除也产出 edit（否则重放少删一次）', () => {
     const edits = deriveEdits([sample(0, 'abc'), sample(50, 'ab')]);
     expect(edits).toHaveLength(1);
     expect(edits[0]).toMatchObject({ inserted: '', removed: 'c' });
   });
 
-  it('R-21b 纯删除 → 只生成 delete 步，不产生空 type', () => {
+  it('REC-018b 纯删除 → 只生成 delete 步，不产生空 type', () => {
     const actions = foldActions([], true, { edits: [{ atMs: 10, key: 'k', inserted: '', removed: 'c' }] });
     expect(actions.map((item) => item.kind)).toEqual(['delete']);
     expect(actions[0]?.count).toBe(1);
   });
 
-  it('R-22 替换（先删后插）生成 delete + type，顺序正确', () => {
+  it('REC-019 替换（先删后插）生成 delete + type，顺序正确', () => {
     const actions = foldActions([], true, {
       edits: [{ atMs: 100, key: 'k', inserted: 'xyz', removed: 'abc', windowHandle: 1 }],
     });
@@ -223,12 +223,12 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(body[1]).toMatchObject({ kind: 'type', text: 'xyz', textSource: 'uia-diff' });
   });
 
-  it('R-23 纯插入不产生多余 delete 步', () => {
+  it('REC-020 纯插入不产生多余 delete 步', () => {
     const actions = foldActions([], true, { edits: [{ atMs: 10, key: 'k', inserted: 'hi', removed: '' }] });
     expect(actions.map((item) => item.kind)).toEqual(['type']);
   });
 
-  it('R-24 删除段超过 200 截断并标 truncated', () => {
+  it('REC-021 删除段超过 200 截断并标 truncated', () => {
     const actions = foldActions([], true, {
       edits: [{ atMs: 10, key: 'k', inserted: 'x', removed: 'a'.repeat(260) }],
     });
@@ -236,7 +236,7 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(del).toMatchObject({ kind: 'delete', count: 200, truncated: true });
   });
 
-  it('R-26 差分模式下 Backspace/Delete/Enter 不再单独成 key 步（避免双重删除/双换行）', () => {
+  it('REC-022 差分模式下 Backspace/Delete/Enter 不再单独成 key 步（避免双重删除/双换行）', () => {
     const actions = foldActions(
       [
         rawKey(0, 'a', 65),
@@ -251,14 +251,14 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(body[0]?.count).toBe(1);
   });
 
-  it('R-27 非差分模式仍保留 Backspace（keymap 路径靠它删除）', () => {
+  it('REC-023 非差分模式仍保留 Backspace（keymap 路径靠它删除）', () => {
     const actions = foldActions([rawKey(0, 'a', 65), rawKey(100, '', 8)], true, { edits: [] });
     const body = actions.filter((item) => item.kind !== 'focus');
     expect(body.map((item) => item.kind)).toEqual(['type', 'key']);
     expect(body[1]?.vk).toBe(8);
   });
 
-  it('R-25 真实"全选替换"链路：采样 → 差分 → delete+type', () => {
+  it('REC-024 真实"全选替换"链路：采样 → 差分 → delete+type', () => {
     const edits = deriveEdits([sample(0, 'abc'), sample(100, 'xyz')]);
     expect(edits).toHaveLength(1);
     expect(edits[0]).toMatchObject({ inserted: 'xyz', removed: 'abc' });
@@ -286,14 +286,14 @@ describe('RecordingStore：内存存储 + TTL + LRU', () => {
     installed: 'mouse=ok',
   });
 
-  it('R-08 存取一致', () => {
+  it('REC-025 存取一致', () => {
     const store = new RecordingStore();
     store.add(makeResult('r-1'));
     expect(store.get('r-1')?.recordingId).toBe('r-1');
     expect(store.get('missing')).toBeNull();
   });
 
-  it('R-09 TTL 过期后取不到', () => {
+  it('REC-026 TTL 过期后取不到', () => {
     let now = 1000;
     const store = new RecordingStore({ ttlMs: 5000, now: () => now });
     store.add(makeResult('r-1')); // expiresAt = 6000
@@ -303,7 +303,7 @@ describe('RecordingStore：内存存储 + TTL + LRU', () => {
     expect(store.get('r-1')).toBeNull();
   });
 
-  it('R-10 取用会续期（正在用的录制不该过期）', () => {
+  it('REC-027 取用会续期（正在用的录制不该过期）', () => {
     let now = 1000;
     const store = new RecordingStore({ ttlMs: 5000, now: () => now });
     store.add(makeResult('r-1'));
@@ -314,7 +314,7 @@ describe('RecordingStore：内存存储 + TTL + LRU', () => {
     expect(store.get('r-1')).not.toBeNull();
   });
 
-  it('R-11 超过上限时淘汰最旧的', () => {
+  it('REC-028 超过上限时淘汰最旧的', () => {
     const store = new RecordingStore({ limit: 2 });
     store.add(makeResult('r-1'));
     store.add(makeResult('r-2'));
@@ -324,7 +324,7 @@ describe('RecordingStore：内存存储 + TTL + LRU', () => {
     expect(store.get('r-3')).not.toBeNull();
   });
 
-  it('R-12 list 返回概要而不是完整动作（避免大对象被反复序列化）', () => {
+  it('REC-029 list 返回概要而不是完整动作（避免大对象被反复序列化）', () => {
     const store = new RecordingStore();
     store.add(makeResult('r-1', 7));
     const listed = store.list();
@@ -333,7 +333,7 @@ describe('RecordingStore：内存存储 + TTL + LRU', () => {
     expect(listed[0]).not.toHaveProperty('actions');
   });
 
-  it('R-13 remove 可显式删除', () => {
+  it('REC-030 remove 可显式删除', () => {
     const store = new RecordingStore();
     store.add(makeResult('r-1'));
     expect(store.remove('r-1')).toBe(true);

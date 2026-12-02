@@ -18,24 +18,29 @@
 分层原则：**能在 T1 断言的绝不留到 T4**。桌面类能力因为依赖真实窗口，只能靠 T5 兜底，
 但它们的"裁剪逻辑"（`recorder.ts`）和"控制分类"（`control-policy.ts`）都在 T1 覆盖。
 
-## 二、用例编号域
+## 二、用例编号域（CL-039 起）
+
+**规则**：`<域缩写>-<三位序号>`，全局唯一（430 条，0 冲突）。
+序号按文件内出现顺序编排，改了用例顺序就要重排——所以**引用编号时以"域 + 语义"为准**，
+不要把它当稳定 ID。
 
 | 前缀 | 域 | 文件 |
 |---|---|---|
-| R / C / P / A / U / G / S / T | registry / classify / policy / approval / audit / guard / semaphore / gate | `packages/core/tests/*` |
-| B | 桥协议与真 AST | `bridge.test.ts` / `ast-bridge.test.ts` |
-| F | 文件策略（上传下发） | `browser-fs.test.ts` |
-| R-17x / R-2x | 录制裁剪 | `recorder.test.ts` |
-| D | 能力定义与策略表 | `desktop-browser.test.ts` |
-| CDP / OOPIF / OCC / UP | CDP 协议 / 跨站 / 遮挡 / 上传 | `packages/servers/tests/*` |
-| RR | 录制回放真机 | `smoke-recorder.mjs` |
-| BF | 浏览器文件与嵌套 | `smoke-browser-fs.mjs` |
-| I | 索引自检 | `verify-index.mjs` |
-| SK | skills 一致性 | `verify-skills.mjs` |
+| `REG` / `CLS` / `POL` / `APR` / `AUD` / `GRD` / `SEM` / `GAT` / `GWY` | registry / classify / policy / approval / audit / guard / semaphore / gate / gateway | `packages/core/tests/*` |
+| `PRO` / `BRG` / `AST` / `PLN` | NDJSON 协议 / 桥 / 真 AST / 计划存储 | 同上 |
+| `DGT` / `DPL` / `DIN` / `UEV` / `REC` | 桌面门控 / 控制表 / 指示器 / UIA 事件 / 录制裁剪 | 同上 |
+| `SKL` / `LAN` | skills 暴露面 / 桥分道 | 同上 |
+| `SYS` / `SHL` / `APL` / `ARS` / `RTN` | system / shell / apps 计划 / apps 资源 / 资源调优 | `packages/servers/tests/*` |
+| `DBS` / `DBT` / `DWT` | 桌面能力表 / 批量 / watch | 同上 |
+| `CDP` / `OOP` / `OCC` / `UPL` / `BFS` / `EVG` | CDP / OOPIF / 遮挡 / 上传 / 文件策略 / eval 护栏 | 同上 |
+| `RR` / `BF` / `SK` / `API` / `LN` | 录制回放 / 浏览器文件 / skills 协议 / 能力契约 / 桥分道（冒烟） | `scripts/smoke-*.mjs` |
+| `I` | 索引自检 | `scripts/verify-index.mjs` |
+| `S` | skills 一致性 | `scripts/verify-skills.mjs` |
+| `E` / `P` / `L` / `F` / `D`（历史） | CL-039 之前的旧编号，仅在 v0.27.0 及更早的文档里有意义 | — |
 
-> ⚠ **已知问题**：编号域有冲突 —— `P-01` 同时出现在 `policy.test.ts` 与 `protocol.test.ts`，
-> `R-01` 同时出现在 `registry.test.ts` 与 `ast-bridge.test.ts`。跨文件引用时必须带文件名。
-> 建议（IP-9）：改成 `<域前缀>-<三位序号>`（POL-001 / PROTO-001）。
+> **旧编号对照**：CL-039 之前 `R-01` 同时是 registry 与 ast-bridge、`P-01` 同时是 policy 与
+> protocol。旧文档（CL-001..CL-038）里的编号**不再与代码对齐**，跨版本引用请以用例标题为准。
+> 冒烟脚本里的编号（RR/BF/SK/API/LN/I）未改——它们本来就带域名，且与代码内编号不共享命名空间。
 
 ## 三、按能力的覆盖矩阵
 

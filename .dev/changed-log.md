@@ -2,6 +2,22 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-039 / CL-040 门禁精确化 + 编号统一 + CI + 错误码 + 审计落盘 + 手册（v0.28.0）
+
+IP-5/6/7/8/9/10 一次做完，10 条 IP 全部落地。
+
+| CL | 内容 | 关键点 |
+|---|---|---|
+| CL-039 | IP-8 / IP-9 / IP-5 | ① I3 改路径级（重名文件需写 `system/bin.ts` 这种），负向验证 4/4；② 430 条用例编号统一为 `域缩写-三位`，0 冲突；③ `.github/workflows/check.yml`（不跑 GUI 冒烟） |
+| CL-040 | IP-6 / IP-7 / IP-10 | ① 错误码 26→31（`FS_NOT_FOUND/SYMLINK/OUT_OF_SCOPE/TOO_LARGE/TYPE_REJECTED`）；② 审计可选落盘（默认关、重启续接、失败降级、`verifyFile`）；③ 两份 HANDBOOK 经 `win-mcp://handbooks/*` 暴露 |
+
+| 项 | 结果 |
+|---|---|
+| 测试 | 430 → **439**（35 文件）；audit-file 7 + skills-surface +2 |
+| 冒烟 | 全部通过；browser-fs 的 5 处错误码断言更新为 `FS_*` |
+| 踩坑 | bash 两次吃掉 `node -e` 里的模板字符串（写坏 TS）→ 改用独立 .mjs 脚本 |
+| 踩坑 | 负向验证锚点不唯一（N-7 被索引里的自检命令文案顶替）→ 换只出现一次的锚点 |
+
 ## CL-037 / CL-038 能力层契约冒烟 + 桥分道（v0.27.0）
 
 | CL | 内容 | 关键点 |

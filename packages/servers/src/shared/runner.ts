@@ -92,7 +92,13 @@ export async function runServer(options: ServerRuntimeOptions): Promise<void> {
 
   const policy = new PolicyEngine(mergePolicy(DEFAULT_POLICY, options.policy));
   const store = new ApprovalStore({ ttlMs: policy.config.approvalTimeoutMs });
-  const audit = new AuditChain({ ...(process.env.WIN_MCP_AUDIT_SECRET !== undefined ? { secret: process.env.WIN_MCP_AUDIT_SECRET } : {}) });
+  // 审计落盘（CL-040 / IP-7）：显式给 WIN_MCP_AUDIT_FILE 才写，默认只在内存
+  const auditFile = process.env.WIN_MCP_AUDIT_FILE;
+  const audit = new AuditChain({
+    ...(process.env.WIN_MCP_AUDIT_SECRET !== undefined ? { secret: process.env.WIN_MCP_AUDIT_SECRET } : {}),
+    ...(auditFile !== undefined && auditFile.length > 0 ? { file: auditFile } : {}),
+    onDiagnostic: (message) => log(options.name, message),
+  });
 
   if (laneRouter !== undefined && (options.useBridgeClassifier === true || options.buildClassifier !== undefined)) {
     log(options.name, '配置错误：分道模式（lanes）与桥判级不能同时启用');
@@ -140,6 +146,7 @@ export async function runServer(options: ServerRuntimeOptions): Promise<void> {
     prompts: lastSkillSurface().prompts.length,
     pendingApprovals: store.size,
     chainValid: audit.verify().valid,
+    auditFile: audit.persisted ? audit.file : null,
     auditEntries: audit.entries().length,
     bridge: {
       running: bridge.status.running,

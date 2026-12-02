@@ -64,7 +64,7 @@ afterAll(async () => {
 });
 
 describe('CL-003 win-system 能力定义', () => {
-  it('S-01 注册 13 个能力且风险标注正确', () => {
+  it('SYS-001 注册 13 个能力且风险标注正确', () => {
     const filler = new PowerShellBridge();
     const caps = systemCapabilities(filler);
     expect(caps).toHaveLength(13);
@@ -80,7 +80,7 @@ describe('CL-003 win-system 能力定义', () => {
 });
 
 suite('CL-003 win-system 真机', () => {
-  it('S-02 system.info.get 直放并返回真实系统信息', async () => {
+  it('SYS-002 system.info.get 直放并返回真实系统信息', async () => {
     const { gate } = makeGate();
     const capability = registry.get('system.info.get')!;
     const { envelope, executed } = await invoke(gate, capability);
@@ -92,7 +92,7 @@ suite('CL-003 win-system 真机', () => {
     expect(typeof data.elevated).toBe('boolean');
   }, 40_000);
 
-  it('S-03 system.service.list 过滤有效', async () => {
+  it('SYS-003 system.service.list 过滤有效', async () => {
     const { gate } = makeGate();
     const capability = registry.get('system.service.list')!;
     const { envelope } = await invoke(gate, capability, { filter: 'spool', maxItems: 5 });
@@ -101,7 +101,7 @@ suite('CL-003 win-system 真机', () => {
     expect(data.items[0]!.name.toLowerCase()).toContain('spool');
   }, 30_000);
 
-  it('S-04 system.service.control 首次拦截为 APPROVAL_REQUIRED 且未执行', async () => {
+  it('SYS-004 system.service.control 首次拦截为 APPROVAL_REQUIRED 且未执行', async () => {
     const { gate, store } = makeGate();
     const capability = registry.get('system.service.control')!;
     const { envelope, executed } = await invoke(gate, capability, {
@@ -114,7 +114,7 @@ suite('CL-003 win-system 真机', () => {
     expect(store.size).toBe(1);
   }, 30_000);
 
-  it('S-05 受保护进程被策略拒绝（审批不可绕过）', async () => {
+  it('SYS-005 受保护进程被策略拒绝（审批不可绕过）', async () => {
     const { gate } = makeGate();
     const capability = registry.get('system.process.terminate')!;
     const { envelope, executed } = await invoke(gate, capability, { name: 'lsass' });
@@ -123,7 +123,7 @@ suite('CL-003 win-system 真机', () => {
     expect(envelope.approval).toBeUndefined();
   }, 20_000);
 
-  it('S-06 HKLM 注册表写入被策略拒绝', async () => {
+  it('SYS-006 HKLM 注册表写入被策略拒绝', async () => {
     const { gate } = makeGate();
     const capability = registry.get('system.registry.write')!;
     const { envelope } = await invoke(gate, capability, {
@@ -134,7 +134,7 @@ suite('CL-003 win-system 真机', () => {
     expect(envelope.error?.code).toBe('POLICY_DENIED');
   }, 20_000);
 
-  it('S-07 注册表读取返回真实值', async () => {
+  it('SYS-007 注册表读取返回真实值', async () => {
     const { gate } = makeGate();
     const capability = registry.get('system.registry.read')!;
     const { envelope } = await invoke(gate, capability, {

@@ -146,7 +146,7 @@ try {
   } catch (e) {
     outsideCode = e.toolError?.code ?? e.code ?? '';
   }
-  check('BF-07', '默认目录之外的文件被拒（POLICY_DENIED）', outsideCode === 'POLICY_DENIED', outsideCode);
+  check('BF-07', '默认目录之外的文件被拒（FS_OUT_OF_SCOPE）', outsideCode === 'FS_OUT_OF_SCOPE', outsideCode);
 
   let outsideAllowed = false;
   let outsideDetail = '';
@@ -348,7 +348,7 @@ try {
   check(
     'BF-24',
     '超过单文件上限被拒（并提示可调 maxFileBytes）',
-    tooBig.code === 'POLICY_DENIED' && tooBig.message.includes('过大'),
+    tooBig.code === 'FS_TOO_LARGE' && tooBig.message.includes('过大'),
     tooBig.code,
   );
 
@@ -356,7 +356,7 @@ try {
   check(
     'BF-25',
     '可执行文件默认拒绝（提示 allowExecutable）',
-    exeDenied.code === 'POLICY_DENIED' && exeDenied.message.includes('allowExecutable'),
+    exeDenied.code === 'FS_TYPE_REJECTED' && exeDenied.message.includes('allowExecutable'),
     exeDenied.code,
   );
 
@@ -376,7 +376,7 @@ try {
   check(
     'BF-27',
     '改了扩展名的可执行文件按内容拦下',
-    disguised.code === 'POLICY_DENIED' && disguised.message.includes('扩展名不符'),
+    disguised.code === 'FS_TYPE_REJECTED' && disguised.message.includes('扩展名不符'),
     disguised.code,
   );
 
@@ -384,7 +384,7 @@ try {
   check(
     'BF-28',
     'allowedExtensions 白名单之外被拒',
-    whitelist.code === 'INVALID_PARAMS' && whitelist.message.includes('png'),
+    whitelist.code === 'FS_TYPE_REJECTED' && whitelist.message.includes('png'),
     whitelist.code,
   );
 

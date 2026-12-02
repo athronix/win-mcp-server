@@ -6,26 +6,26 @@ import { globToRegex, normalizePath, pathMatchesAny } from '../src/policy/glob.j
 const engine = new PolicyEngine();
 
 describe('FR-103 策略判定', () => {
-  it('P-01 ** 跨分隔符', () => {
+  it('POL-001 ** 跨分隔符', () => {
     const re = globToRegex('C:\\Users\\**');
     expect(re.test('C:\\Users\\a\\b')).toBe(true);
   });
 
-  it('P-02 * 不跨分隔符', () => {
+  it('POL-002 * 不跨分隔符', () => {
     const re = globToRegex('C:\\Users\\*');
     expect(re.test('C:\\Users\\a\\b')).toBe(false);
     expect(re.test('C:\\Users\\a')).toBe(true);
   });
 
-  it('P-03 目录自身匹配（补尾分隔符）', () => {
+  it('POL-003 目录自身匹配（补尾分隔符）', () => {
     expect(pathMatchesAny(normalizePath('C:\\Users'), [globToRegex('C:\\Users\\**')])).toBe(true);
   });
 
-  it('P-04 大小写不敏感', () => {
+  it('POL-004 大小写不敏感', () => {
     expect(globToRegex('C:\\Windows\\**').test('c:\\windows\\x')).toBe(true);
   });
 
-  it('P-05 路径黑名单拒绝优先（不是审批）', () => {
+  it('POL-005 路径黑名单拒绝优先（不是审批）', () => {
     const v = engine.evaluate({
       capabilityId: 'system.file.delete',
       params: { path: 'C:\\Windows\\a.txt' },
@@ -38,7 +38,7 @@ describe('FR-103 策略判定', () => {
     expect(v.matchedRule).toBe('pathDenylist');
   });
 
-  it('P-06 命令黑名单', () => {
+  it('POL-006 命令黑名单', () => {
     const v = engine.evaluate({
       capabilityId: 'shell.cmd.invoke',
       params: { command: 'Invoke-Expression $x' },
@@ -49,7 +49,7 @@ describe('FR-103 策略判定', () => {
     expect(v.error?.code).toBe('POLICY_DENIED');
   });
 
-  it('P-07 命令内嵌路径受路径策略约束', () => {
+  it('POL-007 命令内嵌路径受路径策略约束', () => {
     const v = engine.evaluate({
       capabilityId: 'shell.cmd.invoke',
       params: { command: 'Get-ChildItem C:\\Windows' },
@@ -60,7 +60,7 @@ describe('FR-103 策略判定', () => {
     expect(v.matchedRule).toBe('pathDenylist');
   });
 
-  it('P-08 注册表写默认仅 HKCU', () => {
+  it('POL-008 注册表写默认仅 HKCU', () => {
     const denied = engine.evaluate({
       capabilityId: 'system.registry.write',
       params: { path: 'HKLM:\\SOFTWARE\\X' },
@@ -79,7 +79,7 @@ describe('FR-103 策略判定', () => {
     expect(allowed.allowed).toBe(true);
   });
 
-  it('P-09 注册表读允许 HKLM\\SOFTWARE', () => {
+  it('POL-009 注册表读允许 HKLM\\SOFTWARE', () => {
     const v = engine.evaluate({
       capabilityId: 'system.registry.read',
       params: { path: 'HKLM:\\SOFTWARE\\Vendor\\App' },
@@ -89,7 +89,7 @@ describe('FR-103 策略判定', () => {
     expect(v.allowed).toBe(true);
   });
 
-  it('P-10 受保护进程禁止操作', () => {
+  it('POL-010 受保护进程禁止操作', () => {
     const v = engine.evaluate({
       capabilityId: 'system.process.terminate',
       params: { process: 'lsass' },
@@ -100,7 +100,7 @@ describe('FR-103 策略判定', () => {
     expect(v.matchedRule).toBe('processDenylist');
   });
 
-  it('P-11 风险封顶仅在显式声明 maxRisk 时生效', () => {
+  it('POL-011 风险封顶仅在显式声明 maxRisk 时生效', () => {
     const capped = engine.evaluate({
       capabilityId: 'system.power.control',
       params: {},
@@ -120,7 +120,7 @@ describe('FR-103 策略判定', () => {
     expect(notCapped.allowed).toBe(true);
   });
 
-  it('P-12 L2 未批准需审批', () => {
+  it('POL-012 L2 未批准需审批', () => {
     const v = engine.evaluate({
       capabilityId: 'system.service.control',
       params: {},
@@ -132,11 +132,11 @@ describe('FR-103 策略判定', () => {
     expect(v.error?.code).toBe('APPROVAL_REQUIRED');
   });
 
-  it('P-13 autoApprove 默认关闭', () => {
+  it('POL-013 autoApprove 默认关闭', () => {
     expect(DEFAULT_POLICY.autoApprove.enabled).toBe(false);
   });
 
-  it('P-14 autoApprove 只放行 <= 配置上限', () => {
+  it('POL-014 autoApprove 只放行 <= 配置上限', () => {
     const auto = new PolicyEngine(
       mergePolicy(DEFAULT_POLICY, { autoApprove: { enabled: true, maxRisk: 'L2' } }),
     );
@@ -159,7 +159,7 @@ describe('FR-103 策略判定', () => {
     expect(l3.requiresApproval).toBe(true);
   });
 
-  it('P-15 forceApproval 覆盖 autoApprove', () => {
+  it('POL-015 forceApproval 覆盖 autoApprove', () => {
     const auto = new PolicyEngine(
       mergePolicy(DEFAULT_POLICY, { autoApprove: { enabled: true, maxRisk: 'L3' } }),
     );
@@ -174,19 +174,19 @@ describe('FR-103 策略判定', () => {
     expect(v.requiresApproval).toBe(true);
   });
 
-  it('P-16 数组并集：用户无法删除红线', () => {
+  it('POL-016 数组并集：用户无法删除红线', () => {
     const merged = mergePolicy(DEFAULT_POLICY, { pathDenylist: [], processDenylist: [] });
     expect(merged.pathDenylist).toContain('C:\\Windows\\**');
     expect(merged.processDenylist).toContain('lsass');
   });
 
-  it('P-17 非法能力 ID 直接拒绝', () => {
+  it('POL-017 非法能力 ID 直接拒绝', () => {
     const v = engine.evaluate({ capabilityId: 'bogus', params: {}, risk: 'L0', approved: false });
     expect(v.allowed).toBe(false);
     expect(v.matchedRule).toBe('capability:invalid-id');
   });
 
-  it('P-18 命令白名单启用时未命中即拒绝', () => {
+  it('POL-018 命令白名单启用时未命中即拒绝', () => {
     const strict = new PolicyEngine(
       mergePolicy(DEFAULT_POLICY, { commandAllowlist: ['^Get-Process$'] }),
     );
@@ -208,7 +208,7 @@ describe('FR-103 策略判定', () => {
     expect(allowed.allowed).toBe(true);
   });
 
-  it('P-19 路径白名单命中用户区放行', () => {
+  it('POL-019 路径白名单命中用户区放行', () => {
     const v = engine.evaluate({
       capabilityId: 'system.file.write',
       params: { path: 'C:\\Users\\tester\\a.txt' },
@@ -218,7 +218,7 @@ describe('FR-103 策略判定', () => {
     expect(v.allowed).toBe(true);
   });
 
-  it('P-20 路径白名单外拒绝', () => {
+  it('POL-020 路径白名单外拒绝', () => {
     const v = engine.evaluate({
       capabilityId: 'system.file.write',
       params: { path: 'E:\\Other\\a.txt' },
@@ -229,7 +229,7 @@ describe('FR-103 策略判定', () => {
     expect(v.matchedRule).toBe('pathAllowlist:miss');
   });
 
-  it('P-21 提供 pathEvidence 时命令原文路径不参与判定（注释场景不误拒）', () => {
+  it('POL-021 提供 pathEvidence 时命令原文路径不参与判定（注释场景不误拒）', () => {
     const v = engine.evaluate({
       capabilityId: 'shell.cmd.invoke',
       params: { command: '# Remove-Item C:\\Windows\\x' },
@@ -240,7 +240,7 @@ describe('FR-103 策略判定', () => {
     expect(v.allowed).toBe(true);
   });
 
-  it('P-22 pathEvidence 命中黑名单仍然拒绝', () => {
+  it('POL-022 pathEvidence 命中黑名单仍然拒绝', () => {
     const v = engine.evaluate({
       capabilityId: 'shell.cmd.invoke',
       params: { command: 'Get-ChildItem C:\\Windows' },
@@ -252,7 +252,7 @@ describe('FR-103 策略判定', () => {
     expect(v.matchedRule).toBe('pathDenylist');
   });
 
-  it('P-24 URL 参数不参与文件路径策略', () => {
+  it('POL-023 URL 参数不参与文件路径策略', () => {
     const v = engine.evaluate({
       capabilityId: 'browser.bookmark.add',
       params: { url: 'https://example.com/path' },
@@ -262,7 +262,7 @@ describe('FR-103 策略判定', () => {
     expect(v.allowed).toBe(true);
   });
 
-  it('P-23 显式路径参数不受 pathEvidence 影响', () => {
+  it('POL-024 显式路径参数不受 pathEvidence 影响', () => {
     const v = engine.evaluate({
       capabilityId: 'system.file.write',
       params: { path: 'C:\\Windows\\x.txt' },

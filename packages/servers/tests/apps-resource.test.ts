@@ -69,7 +69,7 @@ afterAll(async () => {
 });
 
 describe('CL-005/006 能力定义', () => {
-  it('C-01 apps 8 个、resource 9 个，ID 全部三段式', () => {
+  it('ARS-001 apps 8 个、resource 9 个，ID 全部三段式', () => {
     const filler = new PowerShellBridge();
     const apps = appsCapabilities(filler);
     const resource = resourceCapabilities(filler);
@@ -80,7 +80,7 @@ describe('CL-005/006 能力定义', () => {
     }
   });
 
-  it('C-02 写操作为 L2', () => {
+  it('ARS-002 写操作为 L2', () => {
     const filler = new PowerShellBridge();
     const byId = new Map([...appsCapabilities(filler), ...resourceCapabilities(filler)].map((c) => [c.id, c]));
     expect(byId.get('apps.winget.install')?.risk).toBe('L2');
@@ -90,7 +90,7 @@ describe('CL-005/006 能力定义', () => {
 });
 
 suite('CL-005/006 真机', () => {
-  it('A-01 apps.list.installed 返回真实应用', async () => {
+  it('ARS-003 apps.list.installed 返回真实应用', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('apps.list.installed')!, { maxItems: 5 });
     const data = envelope.data as { count: number; totalMatched: number };
@@ -98,14 +98,14 @@ suite('CL-005/006 真机', () => {
     expect(data.count).toBeLessThanOrEqual(5);
   }, 60_000);
 
-  it('A-02 apps.winget.info 返回可用性', async () => {
+  it('ARS-004 apps.winget.info 返回可用性', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('apps.winget.info')!);
     const data = envelope.data as { available: boolean };
     expect(typeof data.available).toBe('boolean');
   }, 30_000);
 
-  it('A-03 apps.winget.install 首次拦截为 APPROVAL_REQUIRED（不执行）', async () => {
+  it('ARS-005 apps.winget.install 首次拦截为 APPROVAL_REQUIRED（不执行）', async () => {
     const { gate, store } = makeGate();
     const { envelope, executed } = await invoke(gate, registry.get('apps.winget.install')!, {
       id: 'Microsoft.VisualStudioCode',
@@ -115,7 +115,7 @@ suite('CL-005/006 真机', () => {
     expect(store.size).toBe(1);
   }, 30_000);
 
-  it('R-01 resource.metrics.get 返回合理指标', async () => {
+  it('ARS-006 resource.metrics.get 返回合理指标', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('resource.metrics.get')!);
     const data = envelope.data as { cpuPercent: number; memoryUsedPercent: number; processCount: number };
@@ -126,7 +126,7 @@ suite('CL-005/006 真机', () => {
     expect(data.processCount).toBeGreaterThan(0);
   }, 40_000);
 
-  it('R-02 resource.disk.space 返回卷信息', async () => {
+  it('ARS-007 resource.disk.space 返回卷信息', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('resource.disk.space')!);
     const data = envelope.data as { count: number; items: { drive: string }[] };
@@ -134,7 +134,7 @@ suite('CL-005/006 真机', () => {
     expect(data.items[0]!.drive).toMatch(/^[A-Z]:$/);
   }, 30_000);
 
-  it('R-03 resource.cleanup.analyze 只读统计', async () => {
+  it('ARS-008 resource.cleanup.analyze 只读统计', async () => {
     const { gate } = makeGate();
     const { envelope } = await invoke(gate, registry.get('resource.cleanup.analyze')!);
     const data = envelope.data as { count: number; totalMB: number };
@@ -142,7 +142,7 @@ suite('CL-005/006 真机', () => {
     expect(data.totalMB).toBeGreaterThanOrEqual(0);
   }, 120_000);
 
-  it('R-04 resource.cleanup.execute 首次拦截为 APPROVAL_REQUIRED（不删除）', async () => {
+  it('ARS-009 resource.cleanup.execute 首次拦截为 APPROVAL_REQUIRED（不删除）', async () => {
     const { gate } = makeGate();
     const { envelope, executed } = await invoke(gate, registry.get('resource.cleanup.execute')!, {});
     expect(executed).toBe(false);

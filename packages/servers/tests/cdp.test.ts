@@ -46,7 +46,7 @@ class FakeSocket implements WebSocketLike {
 }
 
 describe('CDP 协议客户端', () => {
-  it('K-01 请求带自增 id，响应按 id 匹配', async () => {
+  it('CDP-001 请求带自增 id，响应按 id 匹配', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     const pending = client.send('Runtime.evaluate', { expression: '1+1' });
@@ -57,7 +57,7 @@ describe('CDP 协议客户端', () => {
     await expect(pending).resolves.toEqual({ result: { value: 2 } });
   });
 
-  it('K-02 sessionId 透传到帧里（flatten 模式）', async () => {
+  it('CDP-002 sessionId 透传到帧里（flatten 模式）', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     const pending = client.send('Page.navigate', { url: 'about:blank' }, { sessionId: 'S1' });
@@ -66,7 +66,7 @@ describe('CDP 协议客户端', () => {
     await pending;
   });
 
-  it('K-03 CDP 错误码映射到 CdpError 并保留方法名', async () => {
+  it('CDP-003 CDP 错误码映射到 CdpError 并保留方法名', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     const pending = client.send('Target.attachToTarget', {});
@@ -77,7 +77,7 @@ describe('CDP 协议客户端', () => {
     });
   });
 
-  it('K-04 事件按 method 分发，sessionId 一并给到监听器', async () => {
+  it('CDP-004 事件按 method 分发，sessionId 一并给到监听器', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     const seen: unknown[] = [];
@@ -86,7 +86,7 @@ describe('CDP 协议客户端', () => {
     expect(seen).toEqual([{ params: { timestamp: 1 }, sessionId: 'S1' }]);
   });
 
-  it('K-05 连接关闭时未完成调用全部 reject', async () => {
+  it('CDP-005 连接关闭时未完成调用全部 reject', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     const pending = client.send('Page.enable', {});
@@ -95,14 +95,14 @@ describe('CDP 协议客户端', () => {
     expect(client.closed).toBe(true);
   });
 
-  it('K-06 关闭后再发送直接拒绝', async () => {
+  it('CDP-006 关闭后再发送直接拒绝', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     client.close();
     await expect(client.send('Page.enable')).rejects.toMatchObject({ code: 'CDP_CLOSED' });
   });
 
-  it('K-07 超时抛 CDP_TIMEOUT', async () => {
+  it('CDP-007 超时抛 CDP_TIMEOUT', async () => {
     vi.useFakeTimers();
     try {
       const socket = new FakeSocket();
@@ -116,7 +116,7 @@ describe('CDP 协议客户端', () => {
     }
   });
 
-  it('K-08 非法 JSON 帧被静默丢弃，不影响后续响应', async () => {
+  it('CDP-008 非法 JSON 帧被静默丢弃，不影响后续响应', async () => {
     const socket = new FakeSocket();
     const client = new CdpClient(socket);
     socket.emit('message', { data: 'not json' });
@@ -127,13 +127,13 @@ describe('CDP 协议客户端', () => {
 });
 
 describe('CDP target 与回环主机', () => {
-  it('K-09 targetIdOf 兼容 /json/list 的 id 与 Target.getTargets 的 targetId', () => {
+  it('CDP-009 targetIdOf 兼容 /json/list 的 id 与 Target.getTargets 的 targetId', () => {
     expect(targetIdOf({ id: 'A', type: 'page', title: '', url: '' })).toBe('A');
     expect(targetIdOf({ targetId: 'B', type: 'page', title: '', url: '' })).toBe('B');
     expect(targetIdOf({ type: 'page', title: '', url: '' })).toBe('');
   });
 
-  it('K-10 pickPageTarget 跳过非 page 类型', () => {
+  it('CDP-010 pickPageTarget 跳过非 page 类型', () => {
     const targets: CdpTarget[] = [
       { targetId: '1', type: 'service_worker', title: '', url: '' },
       { targetId: '2', type: 'page', title: 't', url: 'u' },
@@ -142,7 +142,7 @@ describe('CDP target 与回环主机', () => {
     expect(pickPageTarget([{ targetId: '1', type: 'browser', title: '', url: '' }])).toBeNull();
   });
 
-  it('K-11 回环主机名可互换（TUN 与 ::1 差异的兜底）', () => {
+  it('CDP-011 回环主机名可互换（TUN 与 ::1 差异的兜底）', () => {
     expect(swapLoopbackHost('ws://127.0.0.1:9/x')).toBe('ws://localhost:9/x');
     expect(swapLoopbackHost('ws://localhost:9/x')).toBe('ws://127.0.0.1:9/x');
     expect(swapLoopbackHost('ws://example.com:9/x')).toBe('ws://example.com:9/x');
@@ -159,7 +159,7 @@ describe('页面控制器（假客户端）', () => {
     return stub as unknown as CdpClient;
   }
 
-  it('K-12 attach 后开启 Page/Runtime 域', async () => {
+  it('CDP-012 attach 后开启 Page/Runtime 域', async () => {
     const send = vi.fn(async (method: string) => (method === 'Target.attachToTarget' ? { sessionId: 'S1' } : {}));
     const client = { send, on: vi.fn(), closed: false } as unknown as CdpClient;
     const page = await PageController.attach(client, 'T1');
@@ -173,7 +173,7 @@ describe('页面控制器（假客户端）', () => {
     ]);
   });
 
-  it('K-13 snapshot 把页内下标包装成 @b<N>:e<M>', async () => {
+  it('CDP-013 snapshot 把页内下标包装成 @b<N>:e<M>', async () => {
     const client = makeClient({
       'Target.attachToTarget': { sessionId: 'S1' },
       'Runtime.evaluate': {
@@ -195,7 +195,7 @@ describe('页面控制器（假客户端）', () => {
     expect(snapshot.url).toBe('https://example.com');
   });
 
-  it('K-14 跨快照 ref 直接 STALE_REF（不会照着旧下标乱点）', async () => {
+  it('CDP-014 跨快照 ref 直接 STALE_REF（不会照着旧下标乱点）', async () => {
     const client = makeClient({
       'Target.attachToTarget': { sessionId: 'S1' },
       'Runtime.evaluate': {
@@ -208,14 +208,14 @@ describe('页面控制器（假客户端）', () => {
     await expect(page.act(formatBrowserRef(1, 0), 'click')).rejects.toMatchObject({ code: 'STALE_REF' });
   });
 
-  it('K-15 裸 ref 被拒为 INVALID_PARAMS', async () => {
+  it('CDP-015 裸 ref 被拒为 INVALID_PARAMS', async () => {
     const client = makeClient({ 'Target.attachToTarget': { sessionId: 'S1' } });
     const page = await PageController.attach(client, 'T1');
     await page.snapshot();
     await expect(page.act('@e0', 'click')).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
   });
 
-  it('K-16 元素已从 DOM 移除 → STALE_REF', async () => {
+  it('CDP-016 元素已从 DOM 移除 → STALE_REF', async () => {
     const send = vi.fn(async (method: string) => {
       if (method === 'Target.attachToTarget') return { sessionId: 'S1' };
       if (method === 'Runtime.evaluate') return { result: { value: { ok: false, reason: 'detached' } } };
@@ -226,7 +226,7 @@ describe('页面控制器（假客户端）', () => {
     await expect(page.act(formatBrowserRef(1, 0), 'click')).rejects.toMatchObject({ code: 'STALE_REF' });
   });
 
-  it('K-17 动作前断言失败 → GUARD_ASSERTION_FAILED，且不执行动作', async () => {
+  it('CDP-017 动作前断言失败 → GUARD_ASSERTION_FAILED，且不执行动作', async () => {
     const calls: string[] = [];
     let evaluateCount = 0;
     const send = vi.fn(async (method: string, params: Record<string, unknown>) => {
@@ -268,7 +268,7 @@ describe('页面控制器（假客户端）', () => {
     expect(calls.some((call) => call.includes('const conditions'))).toBe(true);
   });
 
-  it('K-18b wait 把条件编进页内脚本，并在超时时返回 matched=false', async () => {
+  it('CDP-018b wait 把条件编进页内脚本，并在超时时返回 matched=false', async () => {
     const expressions: string[] = [];
     const send = vi.fn(async (method: string, params: Record<string, unknown>) => {
       if (method === 'Target.attachToTarget') return { sessionId: 'S1' };
@@ -291,13 +291,13 @@ describe('页面控制器（假客户端）', () => {
     expect(script).toContain('900');
   });
 
-  it('K-18c wait 缺少全部条件 → INVALID_PARAMS（不白等 10 秒）', async () => {
+  it('CDP-019c wait 缺少全部条件 → INVALID_PARAMS（不白等 10 秒）', async () => {
     const client = makeClient({ 'Target.attachToTarget': { sessionId: 'S1' } });
     const page = await PageController.attach(client, 'T1');
     await expect(page.wait({})).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
   });
 
-  it('K-18 expect 里的 ref 属于旧快照 → STALE_REF', async () => {
+  it('CDP-020 expect 里的 ref 属于旧快照 → STALE_REF', async () => {
     const client = makeClient({ 'Target.attachToTarget': { sessionId: 'S1' } });
     const page = await PageController.attach(client, 'T1');
     await page.snapshot();
@@ -308,17 +308,17 @@ describe('页面控制器（假客户端）', () => {
 });
 
 describe('浏览器 ref 解析', () => {
-  it('K-19 @b<N>:e<M> 解析与格式化互逆', () => {
+  it('CDP-021 @b<N>:e<M> 解析与格式化互逆', () => {
     expect(parseBrowserRef(formatBrowserRef(4, 7))).toEqual({ snapshotId: 4, index: 7 });
   });
 
-  it('K-20 其它形式一律 null', () => {
+  it('CDP-022 其它形式一律 null', () => {
     for (const value of ['@e1', '@b1', 'b1:e1', '@s1:e0', '', '@b1:eX']) {
       expect(parseBrowserRef(value)).toBeNull();
     }
   });
 
-  it('K-21 CdpError 保留可读错误码', () => {
+  it('CDP-023 CdpError 保留可读错误码', () => {
     const error = new CdpError('STALE_REF', '旧快照');
     expect(error.code).toBe('STALE_REF');
     expect(error.name).toBe('CdpError');
@@ -326,7 +326,7 @@ describe('浏览器 ref 解析', () => {
 });
 
 describe('attach 到已有调试端口', () => {
-  it('K-22 端口不可达 → PROVIDER_UNAVAILABLE 且提示排查方向', async () => {
+  it('CDP-024 端口不可达 → PROVIDER_UNAVAILABLE 且提示排查方向', async () => {
     const runtime = new CdpRuntime({ connectTimeoutMs: 1_000 });
     await expect(runtime.attach(9)).rejects.toMatchObject({
       code: 'CDP_UNAVAILABLE',
@@ -369,7 +369,7 @@ describe('动作前置检查（遮挡/可见/禁用）', () => {
     return { PageController, client, expressions };
   }
 
-  it('K-23 点击被覆盖 → OCCLUDED，错误消息给出遮挡元素与两种出路', async () => {
+  it('CDP-025 点击被覆盖 → OCCLUDED，错误消息给出遮挡元素与两种出路', async () => {
     const { client } = makePage({ ok: false, reason: 'occluded', occluder: 'div#overlay' });
     const page = await PageController.attach(client, 'T1');
     await page.snapshot();
@@ -379,7 +379,7 @@ describe('动作前置检查（遮挡/可见/禁用）', () => {
     });
   });
 
-  it('K-24 force=true 跳过检查（脚本里 force 常量变 true）', async () => {
+  it('CDP-026 force=true 跳过检查（脚本里 force 常量变 true）', async () => {
     const { client, expressions } = makePage({ ok: true, via: 'element.click' });
     const page = await PageController.attach(client, 'T1');
     await page.snapshot();
@@ -389,7 +389,7 @@ describe('动作前置检查（遮挡/可见/禁用）', () => {
     expect(script).toContain('elementFromPoint');
   });
 
-  it('K-25 hidden / disabled 映射为 INVALID_PARAMS（不是 OCCLUDED）', async () => {
+  it('CDP-027 hidden / disabled 映射为 INVALID_PARAMS（不是 OCCLUDED）', async () => {
     for (const reason of ['hidden', 'disabled']) {
       const { client } = makePage({ ok: false, reason, message: '不可操作' });
       const page = await PageController.attach(client, 'T1');
@@ -398,7 +398,7 @@ describe('动作前置检查（遮挡/可见/禁用）', () => {
     }
   });
 
-  it('K-26 快照披露跨域 iframe 数量', async () => {
+  it('CDP-028 快照披露跨域 iframe 数量', async () => {
     const send = vi.fn(async (method: string, params: Record<string, unknown>) => {
       if (method === 'Target.attachToTarget') return { sessionId: 'S1' };
       if (method === 'Runtime.evaluate') {

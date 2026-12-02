@@ -68,7 +68,7 @@ const node = (ref: number, name: string) => ({
 });
 
 describe('跨站 iframe（OOPIF）', () => {
-  it('O-01 只在 page session 上开 autoAttach，且带 flatten', async () => {
+  it('OOP-001 只在 page session 上开 autoAttach，且带 flatten', async () => {
     const fake = new FakeCdp(() => ({}));
     await PageController.attach(fake.asClient(), 'T1');
     const auto = fake.sent.find((item) => item.method === 'Target.setAutoAttach');
@@ -77,7 +77,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(auto?.params).toMatchObject({ autoAttach: true, flatten: true });
   });
 
-  it('O-02 attachedToTarget 合并进快照，节点带 frame 标注', async () => {
+  it('OOP-002 attachedToTarget 合并进快照，节点带 frame 标注', async () => {
     const fake = new FakeCdp((sessionId, expression) => {
       if (!expression.includes('__wmcGen')) return {};
       return sessionId === 'S1'
@@ -102,7 +102,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(snap.nodes[0]?.frame).toBe('');
   });
 
-  it('O-03 别的 tab 的 iframe 事件不接管', async () => {
+  it('OOP-003 别的 tab 的 iframe 事件不接管', async () => {
     const fake = new FakeCdp((sessionId, expression) =>
       !expression.includes('__wmcGen')
         ? {}
@@ -122,7 +122,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(snap.oopifFrames).toBe(0);
   });
 
-  it('O-04 非 iframe 类型的子 target（service_worker）不接管', async () => {
+  it('OOP-004 非 iframe 类型的子 target（service_worker）不接管', async () => {
     const fake = new FakeCdp(() => ({ nodes: [], truncated: false, blockedFrames: 0, url: 'u', title: 't' }));
     const page = await PageController.attach(fake.asClient(), 'T1');
     fake.emit(
@@ -134,7 +134,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(snap.oopifFrames).toBe(0);
   });
 
-  it('O-05 act 把 ref 路由到正确的 session 与 localIndex', async () => {
+  it('OOP-005 act 把 ref 路由到正确的 session 与 localIndex', async () => {
     const seen: { sessionId: string; expression: string }[] = [];
     const fake = new FakeCdp((sessionId, expression) => {
       seen.push({ sessionId, expression });
@@ -167,7 +167,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(inOopif[inOopif.length - 1]?.expression).toContain('refs[0]');
   });
 
-  it('O-06 导航后 OOPIF 映射清空，旧 ref 变 STALE_REF', async () => {
+  it('OOP-006 导航后 OOPIF 映射清空，旧 ref 变 STALE_REF', async () => {
     const fake = new FakeCdp((sessionId, expression) => {
       if (!expression.includes('__wmcGen')) {
         if (expression.includes('location.href')) return { url: 'http://a/', title: 'A' };
@@ -190,7 +190,7 @@ describe('跨站 iframe（OOPIF）', () => {
     await expect(page.act(innerRef, 'click')).rejects.toMatchObject({ code: 'STALE_REF' });
   });
 
-  it('O-07 detachedFromTarget 移除对应 frame 映射', async () => {
+  it('OOP-007 detachedFromTarget 移除对应 frame 映射', async () => {
     const fake = new FakeCdp((sessionId, expression) => {
       if (!expression.includes('__wmcGen')) return {};
       return sessionId === 'S1'
@@ -211,7 +211,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(after.nodeCount).toBe(1);
   });
 
-  it('O-08 frames() 合并同进程树与 iframe target 两个来源', async () => {
+  it('OOP-008 frames() 合并同进程树与 iframe target 两个来源', async () => {
     const fake = new FakeCdp((sessionId, expression) => {
       if (expression.includes('__wmcGen')) {
         return { nodes: [], truncated: false, blockedFrames: 0, url: 'http://a/', title: 'A' };
@@ -236,7 +236,7 @@ describe('跨站 iframe（OOPIF）', () => {
     expect(oopif).toMatchObject({ sameOrigin: false, oopif: false, operable: false });
   });
 
-  it('O-09 OOPIF 求值失败 → blockedFrames 计数且不再重试', async () => {
+  it('OOP-009 OOPIF 求值失败 → blockedFrames 计数且不再重试', async () => {
     let oopifCalls = 0;
     const fake = new FakeCdp((sessionId, expression) => {
       if (!expression.includes('__wmcGen')) return {};

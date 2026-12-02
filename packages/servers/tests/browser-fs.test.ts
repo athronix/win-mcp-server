@@ -12,29 +12,29 @@ import {
 } from '../src/browser/fs.js';
 
 describe('路径策略', () => {
-  it('F-01 normalize 解析 .. 并统一大小写（Windows）', () => {
+  it('BFS-001 normalize 解析 .. 并统一大小写（Windows）', () => {
     const resolved = normalize('C:\\Users\\x\\..\\Windows');
     expect(resolved.endsWith('windows')).toBe(true);
     expect(resolved).not.toContain('..');
   });
 
-  it('F-02 前缀相同但不是子目录不能算在内', () => {
+  it('BFS-002 前缀相同但不是子目录不能算在内', () => {
     // C:\Users\ab 不在 C:\Users\a 之内 —— 朴素 startsWith 会误判
     expect(isInsideDefaults('C:\\Users\\ab\\secret.txt', ['C:\\Users\\a'])).toBe(false);
     expect(isInsideDefaults('C:\\Users\\a\\secret.txt', ['C:\\Users\\a'])).toBe(true);
   });
 
-  it('F-03 .. 穿越不能绕过默认目录判定', () => {
+  it('BFS-003 .. 穿越不能绕过默认目录判定', () => {
     expect(isInsideDefaults('C:\\Users\\a\\..\\Windows\\system.ini', ['C:\\Users\\a'])).toBe(false);
   });
 
-  it('F-04 默认上传目录含用户目录与临时目录', () => {
+  it('BFS-004 默认上传目录含用户目录与临时目录', () => {
     const roots = defaultUploadRoots();
     expect(roots.length).toBeGreaterThan(0);
     for (const root of roots) expect(path.isAbsolute(root)).toBe(true);
   });
 
-  it('F-05 默认下载目录在 LOCALAPPDATA 下', () => {
+  it('BFS-005 默认下载目录在 LOCALAPPDATA 下', () => {
     expect(normalize(defaultDownloadDir())).toContain('win-mcp');
   });
 
@@ -47,7 +47,7 @@ describe('路径策略', () => {
       return { file, dir: workDir };
     };
 
-    it('F-06 默认目录内的文件直接通过', () => {
+    it('BFS-006 默认目录内的文件直接通过', () => {
       const { file, dir } = setup();
       try {
         const out = evaluateUploadPaths([file], { allowOutsideDefault: false, roots: [dir] });
@@ -58,13 +58,13 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-07 越界且未确认 → POLICY_DENIED，并告诉调用方怎么继续', () => {
+    it('BFS-007 越界且未确认 → POLICY_DENIED，并告诉调用方怎么继续', () => {
       const { file } = setup();
       try {
         const out = evaluateUploadPaths([file], { allowOutsideDefault: false, roots: ['C:\\Windows'] });
         expect(out.ok).toBe(false);
         if (!out.ok) {
-          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.code).toBe('FS_OUT_OF_SCOPE');
           expect(out.message).toContain('allowOutsideDefault');
           expect(out.message).toContain('默认目录');
         }
@@ -73,7 +73,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-08 越界但显式确认 → 通过', () => {
+    it('BFS-008 越界但显式确认 → 通过', () => {
       const { file } = setup();
       try {
         const out = evaluateUploadPaths([file], { allowOutsideDefault: true, roots: ['C:\\Windows'] });
@@ -83,7 +83,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-09 相对路径直接拒（避免把 cwd 当基准）', () => {
+    it('BFS-009 相对路径直接拒（避免把 cwd 当基准）', () => {
       const out = evaluateUploadPaths(['a.txt'], { allowOutsideDefault: true, roots: [] });
       expect(out.ok).toBe(false);
       if (!out.ok) {
@@ -92,13 +92,13 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-10 不存在的文件给出明确路径', () => {
+    it('BFS-010 不存在的文件给出明确路径', () => {
       const out = evaluateUploadPaths(['C:\\definitely\\not\\here.txt'], { allowOutsideDefault: true, roots: [] });
       expect(out.ok).toBe(false);
       if (!out.ok) expect(out.message).toContain('不存在');
     });
 
-    it('F-11 目录（非普通文件）被拒', () => {
+    it('BFS-011 目录（非普通文件）被拒', () => {
       const dir = mkdtempSync(path.join(tmpdir(), 'winmcp-fs-dir-'));
       try {
         mkdirSync(path.join(dir, 'child'));
@@ -110,7 +110,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-12 多个文件里有一个越界 → 整批拒绝（不做部分上传）', () => {
+    it('BFS-012 多个文件里有一个越界 → 整批拒绝（不做部分上传）', () => {
       const { file, dir } = setup();
       try {
         const out = evaluateUploadPaths([file, 'C:\\Windows\\win.ini'], {
@@ -118,7 +118,7 @@ describe('路径策略', () => {
           roots: [dir],
         });
         expect(out.ok).toBe(false);
-        if (!out.ok) expect(out.code).toBe('POLICY_DENIED');
+        if (!out.ok) expect(out.code).toBe('FS_OUT_OF_SCOPE');
       } finally {
         rmSync(workDir, { recursive: true, force: true });
       }
@@ -183,13 +183,13 @@ describe('路径策略', () => {
       workDir = '';
     };
 
-    it('F-13 超过单文件上限 → POLICY_DENIED，并告知可以调 maxFileBytes', () => {
+    it('BFS-013 超过单文件上限 → POLICY_DENIED，并告知可以调 maxFileBytes', () => {
       try {
         const file = make('big.bin', Buffer.alloc(64, 0x41));
         const out = evaluateUploadPaths([file], opts({ maxFileBytes: 32 }));
         expect(out.ok).toBe(false);
         if (!out.ok) {
-          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.code).toBe('FS_TOO_LARGE');
           expect(out.message).toContain('文件过大');
           expect(out.message).toContain('maxFileBytes');
         }
@@ -198,13 +198,13 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-14 可执行扩展名默认拒绝，allowExecutable 后放行', () => {
+    it('BFS-014 可执行扩展名默认拒绝，allowExecutable 后放行', () => {
       try {
         const exe = make('setup.exe', Buffer.from('MZ\x90\x00payload', 'binary'));
         const denied = evaluateUploadPaths([exe], opts());
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
-          expect(denied.code).toBe('POLICY_DENIED');
+          expect(denied.code).toBe('FS_TYPE_REJECTED');
           expect(denied.message).toContain('allowExecutable');
         }
         const allowed = evaluateUploadPaths([exe], opts({ allowExecutable: true }));
@@ -215,13 +215,13 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-15 改了扩展名的可执行文件（PE 内容 + .txt）按内容拦下', () => {
+    it('BFS-015 改了扩展名的可执行文件（PE 内容 + .txt）按内容拦下', () => {
       try {
         const disguised = make('notes.txt', Buffer.from('MZ\x90\x00i am not a text file', 'binary'));
         const out = evaluateUploadPaths([disguised], opts());
         expect(out.ok).toBe(false);
         if (!out.ok) {
-          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.code).toBe('FS_TYPE_REJECTED');
           expect(out.message).toContain('扩展名不符');
         }
       } finally {
@@ -229,13 +229,13 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-16 allowedExtensions 白名单之外直接拒', () => {
+    it('BFS-016 allowedExtensions 白名单之外直接拒', () => {
       try {
         const txt = make('note.txt', 'hello');
         const out = evaluateUploadPaths([txt], opts({ allowedExtensions: ['png', '.jpg'] }));
         expect(out.ok).toBe(false);
         if (!out.ok) {
-          expect(out.code).toBe('INVALID_PARAMS');
+          expect(out.code).toBe('FS_TYPE_REJECTED');
           expect(out.message).toContain('png, jpg');
         }
       } finally {
@@ -243,14 +243,14 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-17 合计超过总上限 → 拒绝（单文件都没超也没用）', () => {
+    it('BFS-017 合计超过总上限 → 拒绝（单文件都没超也没用）', () => {
       try {
         const a = make('a.bin', Buffer.alloc(40, 0x41));
         const b = make('b.bin', Buffer.alloc(40, 0x42));
         const out = evaluateUploadPaths([a, b], opts({ maxFileBytes: 100, maxTotalBytes: 50 }));
         expect(out.ok).toBe(false);
         if (!out.ok) {
-          expect(out.code).toBe('POLICY_DENIED');
+          expect(out.code).toBe('FS_TOO_LARGE');
           expect(out.message).toContain('合计');
         }
       } finally {
@@ -258,7 +258,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-18 扩展名与内容不一致（png 内容 + .txt）只告警不阻断', () => {
+    it('BFS-018 扩展名与内容不一致（png 内容 + .txt）只告警不阻断', () => {
       try {
         const mislabeled = make('shot.txt', Buffer.from('89504e470d0a1a0a', 'hex'));
         const out = evaluateUploadPaths([mislabeled], opts());
@@ -272,7 +272,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-19 空文件通过但带"表单可能拒收"的告警', () => {
+    it('BFS-019 空文件通过但带"表单可能拒收"的告警', () => {
       try {
         const empty = make('empty.txt', '');
         const out = evaluateUploadPaths([empty], opts());
@@ -286,7 +286,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-20 多个正常文件带出 size/kind 汇总', () => {
+    it('BFS-020 多个正常文件带出 size/kind 汇总', () => {
       try {
         const png = make('a.png', Buffer.from('89504e470d0a1a0a0000', 'hex'));
         const txt = make('b.txt', 'abc');
@@ -301,7 +301,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-26 文件名含双向控制符（RTLO 伪装）直接拒', () => {
+    it('BFS-021 文件名含双向控制符（RTLO 伪装）直接拒', () => {
       try {
         let deceptive: string;
         try {
@@ -313,7 +313,7 @@ describe('路径策略', () => {
         const out = evaluateUploadPaths([deceptive], opts());
         expect(out.ok).toBe(false);
         if (!out.ok) {
-          expect(out.code).toBe('INVALID_PARAMS');
+          expect(out.code).toBe('FS_TYPE_REJECTED');
           expect(out.message).toContain('双向控制符');
         }
       } finally {
@@ -321,7 +321,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-27 压缩包内含可执行文件 → 告警（不阻断）', () => {
+    it('BFS-022 压缩包内含可执行文件 → 告警（不阻断）', () => {
       try {
         const archive = make('bundle.zip', makeZip([{ name: 'setup.exe', data: 'MZ' }, { name: 'readme.txt', data: 'hi' }]));
         const out = evaluateUploadPaths([archive], opts());
@@ -335,7 +335,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-28 文档含 VBA 宏工程 → 告警', () => {
+    it('BFS-023 文档含 VBA 宏工程 → 告警', () => {
       try {
         const doc = make(
           'contract.docm',
@@ -349,7 +349,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-29 干净的压缩包没有任何告警', () => {
+    it('BFS-024 干净的压缩包没有任何告警', () => {
       try {
         const archive = make('photos.zip', makeZip([{ name: 'a.txt', data: 'x' }, { name: 'b.png', data: 'y' }]));
         const out = evaluateUploadPaths([archive], opts());
@@ -360,7 +360,7 @@ describe('路径策略', () => {
       }
     });
 
-    it('F-21 符号链接被拒（目标可变，路径校验不作数）', () => {
+    it('BFS-025 符号链接被拒（目标可变，路径校验不作数）', () => {
       try {
         const real = make('real.txt', 'x');
         const link = path.join(workDir, 'link.txt');
@@ -388,25 +388,25 @@ describe('路径策略', () => {
       ...patch,
     });
 
-    it('F-22 内容是 HTML 但扩展名不是 → suspicious + 提示先登录', () => {
+    it('BFS-026 内容是 HTML 但扩展名不是 → suspicious + 提示先登录', () => {
       const out = assessDownloads([file({ kind: 'html' })]);
       expect(out.suspicious).toBe(true);
       expect(out.warnings.join(' ')).toContain('登录');
     });
 
-    it('F-23 真的下载网页（.html）时不误报', () => {
+    it('BFS-027 真的下载网页（.html）时不误报', () => {
       const out = assessDownloads([file({ file: 'page.html', kind: 'html' })]);
       expect(out.suspicious).toBe(false);
       expect(out.warnings).toEqual([]);
     });
 
-    it('F-24 正常二进制文件没有任何告警', () => {
+    it('BFS-028 正常二进制文件没有任何告警', () => {
       const out = assessDownloads([file({ kind: 'zip' })]);
       expect(out.suspicious).toBe(false);
       expect(out.warnings).toEqual([]);
     });
 
-    it('F-25 0 字节与下载取消各自单独说明', () => {
+    it('BFS-029 0 字节与下载取消各自单独说明', () => {
       const empty = assessDownloads([file({ kind: undefined, size: 0, receivedBytes: 0 })]);
       expect(empty.warnings.join(' ')).toContain('0 字节');
       const canceled = assessDownloads([file({ state: 'canceled', kind: undefined, size: 0 })]);

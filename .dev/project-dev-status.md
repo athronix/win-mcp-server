@@ -1,6 +1,6 @@
 # 项目开发状态
 
-> 版本：v0.27.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
+> 版本：v0.28.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
 
 ## 总体进度
 
@@ -56,13 +56,13 @@
 
 | 指标 | 值 | 门禁命令 |
 |---|---|---|
-| 单元/集成测试 | **430 passed / 34 files / 0 skip** | `npm test` |
+| 单元/集成测试 | **439 passed / 35 files / 0 skip** | `npm test` |
 | 底座冒烟 | 12/12 | `npm run smoke` |
 | 桥冒烟 | 6/6 | `npm run smoke:bridge` |
 | CDP 冒烟 | 20/20 | `npm run smoke:cdp` |
 | OOPIF 冒烟 | 14/14 | `npm run smoke:oopif` |
 | 浏览器文件冒烟 | 32/32 | `npm run smoke:browser-fs` |
-| skills 协议冒烟 | 8/8 | `npm run smoke:skills` |
+| skills 协议冒烟 | 9/9 | `npm run smoke:skills` |
 | 能力层契约冒烟 | 9/9（73 元数据 + 23 调用） | `npm run smoke:api` |
 | 桥分道冒烟 | 6/6（真机） | `npm run smoke:lanes` |
 | 真机 GUI 冒烟 | desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 | `npm run check:gui` |
@@ -84,11 +84,11 @@
 | ~~IP-4~~ | eval 内容护栏 —— **已完成（CL-036）**；提级部分为 review 误判（早前已 L3） | — | 安全 |
 | IP-5 | CI（`.github/workflows`，GUI 用例标"仅本地"） | P1 | 工程债 |
 | ~~IP-3~~ | 桥分道（按函数名路由 + 懒启动）—— **已完成（CL-038）** | — | 性能/架构 |
-| IP-6 | 错误码细分（`INVALID_PARAMS` 承载 4 类语义） | P2 | 工程债 |
-| IP-7 | 审计落盘（默认关，需合规说明） | P2 | 工程债 |
-| IP-8 | `verify:index` 的 I3 改按路径匹配（basename 会互相掩盖） | P2 | 工程债 |
-| IP-9 | 测试用例编号统一（P-01/R-01 有冲突） | P3 | 优化 |
-| IP-10 | skills 深度手册（表格已全覆盖，SOP 仍精选） | P2 | 文档 |
+| ~~IP-6~~ | 错误码细分（`FS_*` 5 个）—— **已完成（CL-040）** | — | 工程债 |
+| ~~IP-7~~ | 审计落盘（默认关 + verifyFile）—— **已完成（CL-040）** | — | 工程债 |
+| ~~IP-8~~ | 门禁 I3 按路径匹配 —— **已完成（CL-039）** | — | 工程债 |
+| ~~IP-9~~ | 用例编号统一（430 条 0 冲突）—— **已完成（CL-039）** | — | 优化 |
+| ~~IP-10~~ | 两份深度手册（browser/desktop）—— **已完成（CL-040）** | — | 文档 |
 | BL-1 | 真机 IME 人工验证（提交结果链路已自动化） | P3 | 验证缺口 |
 | BL-5 | 删除位置精确性（只按次数退格） | P3 | 功能边界 |
 | BL-6 | 上传压缩包递归扫描（只判最外层） | P3 | 功能边界 |

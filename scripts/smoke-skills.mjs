@@ -92,6 +92,14 @@ try {
     .join('\n');
   check('SK-07', 'prompts/get 返回 messages 且含步骤内容', text.length > 50, `len=${String(text.length)}`);
   check('SK-08', 'prompts/get 把 target 参数注入进去', text.includes('把 Windows Update 停掉'), text.slice(0, 80));
+
+  // CL-040：深度手册只在有的 server 上注册（system 没有 HANDBOOK.md）
+  check(
+    'SK-09',
+    '没有 HANDBOOK.md 的 server 不注册 handbooks 资源',
+    !uris.some((uri) => uri.includes('handbooks')),
+    uris.join(', '),
+  );
 } catch (error) {
   check('SK-00', '冒烟执行未抛错', false, error instanceof Error ? error.message : String(error));
 } finally {
