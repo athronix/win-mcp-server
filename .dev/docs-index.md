@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.24.0 · 最后更新：2026-12-01
+> 文档版本：v0.25.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -12,6 +12,7 @@
 | `docs/01-investigation/PROJECT-OVERVIEW.md` | 项目概况、任务理解、变更目标、环境与上游资产 | v0.1.0 | ✅ |
 | `docs/01-investigation/CONTEXT-ANALYSIS-cl002.md` | CL-002 现状、fallback 实测偏差、任务范围、目标 G1–G6、风险 | v0.2.0 | ✅ |
 | `docs/01-investigation/CONTEXT-ANALYSIS-cl029.md` | CL-029 DDD 规范符合性现状：8 项偏差（D1–D8）、目标 G1–G8、执行策略 | v0.22.0 | ✅ |
+| `docs/01-investigation/CONTEXT-ANALYSIS-cl034.md` | CL-034 全面 review：对照初心三条差距（F1-F3）、实现层发现（F4-F11）、文档缺口 | v0.25.0 | ✅ |
 
 ## Phase 2 设计
 
@@ -22,6 +23,9 @@
 | `docs/02-design/TEST-PLAN-v0.1.0.md` | 测试策略、用例清单、通过标准、不可测项 | v0.1.0 | ✅ 已基线 |
 | `docs/02-design/TECHNICAL-SOLUTION-bridge.md` | 桥协议、Node 接口、失败模型、路径证据贯通（§4.4） | v0.2.0 | ✅ 已基线 |
 | `docs/02-design/TEST-PLAN-cl002.md` | 协议 6 + 桥 10 + 真机 12 + 冒烟 6 | v0.2.0 | ✅ 已基线 |
+| `docs/02-design/ARCHITECTURE-overview.md` | 整体架构：分层图、进程/线程模型、一次调用 11 步、三层安全、状态归属、扩展点 | v0.25.0 | ✅ |
+| `docs/02-design/DESIGN-modules.md` | 模块实现：13 core 模块 + 6 server + 12 PS 文件（职责/实现要点/陷阱） | v0.25.0 | ✅ |
+| `docs/02-design/TEST-PLAN-v0.25.0.md` | 当前测试方案：6 层策略、编号域、73 能力覆盖矩阵、通过标准 | v0.25.0 | ✅ |
 
 ## Phase 3 实现
 
@@ -30,7 +34,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-033.md` | 27 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-034.md` | 28 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -38,7 +42,9 @@
 |---|---|---|---|
 | `docs/03-verification/TEST-REPORT-v0.1.0.md` | 106 单测 + 12 冒烟结果、覆盖率、缺陷修正、遗留风险 | v0.1.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-cl002.md` | 139 测试 + 6 桥冒烟、bridge 覆盖率 84.4%、4 个缺陷、与 fallback 对比 | v0.2.0 | ✅ |
-| `docs/03-verification/TEST-REPORT-v0.21.0.md` | **当前基线**：31 文件 / 393 测试、5 类 headless 冒烟、5 类 GUI 冒烟、12 项已知缺陷修正、遗留风险 | v0.21.0 | ✅ |
+| `docs/03-verification/TEST-REPORT-v0.21.0.md` | v0.21.0 基线：393 测试、5+5 冒烟、12 项历史缺陷 | v0.21.0 | ✅ |
+| `docs/03-verification/TEST-REPORT-v0.25.0.md` | **当前基线**：405 测试 + 5+5 冒烟（564 断言）、73 能力覆盖矩阵、14 项 B 档明细 | v0.25.0 | ✅ |
+| `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | 10 条改进建议（IP-1 P0 prompts/resources … IP-10 SOP 深度），含方案/工作量/验收 | v0.25.0 | ✅ |
 
 ## Phase 5 迭代
 
@@ -47,7 +53,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 27 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 28 份 |
 
 ## Phase 6 配套
 
@@ -55,6 +61,8 @@
 |---|---|---|---|
 | `docs/04-peripherals/DEPLOYMENT-GUIDE.md` | 安装、stdio/HTTP 接入、策略配置、排障、生产检查清单 | v0.1.0 | ✅ |
 | `docs/04-peripherals/USER-GUIDE.md` | 能力清单、审批交互、风险等级、错误码、隐私与限制 | v0.1.0 | ✅ |
+| `docs/04-peripherals/PRODUCT-MANUAL.md` | 产品说明书：定位/用户/四条原则/能力版图/典型工作流/边界/roadmap | v0.25.0 | ✅ |
+| `docs/04-peripherals/FUNCTION-SPEC.md` | 产品功能规格：73 项能力逐条（ID/风险/破坏性/参数/覆盖）+ 返回结构 | v0.25.0 | ✅ |
 
 ## Phase 7 交付
 
@@ -65,6 +73,7 @@
 | `docs/05-delivery/RELEASE-v0.22.0.md` | 发版说明：版本矩阵、能力清单（72 项）、质量门禁、升级注意、已知边界 | ✅ |
 | `docs/05-delivery/RELEASE-v0.23.0.md` | 发版说明：backlog 清理版（73 项能力 / 405 测试 / 三项修复） | ✅ |
 | `docs/05-delivery/RELEASE-v0.24.0.md` | 发版说明：索引自检门禁版（新增 verify:index） | ✅ |
+| `docs/05-delivery/RELEASE-v0.25.0.md` | 发版说明：review & proposal 版（六类文档 + skills 73/73） | ✅ |
 
 ### CL 级
 
@@ -97,6 +106,7 @@
 | `docs/changes/CL-031.md` | 焦点元素读取 + 非 ASCII 输入修复（SendInput） | ✅ |
 | `docs/changes/CL-032.md` | 上传内容扫描（RTLO / 压缩包可执行 / 宏） | ✅ |
 | `docs/changes/CL-033.md` | 索引自检自动化（6 类 10 项 + 负向验证） | ✅ |
+| `docs/changes/CL-034.md` | 全面 review：六类文档 + skills 全覆盖 + verify:skills 门禁 | ✅ |
 
 > CL-001 / CL-002 无独立文件：其内容由 `TEST-REPORT-v0.1.0.md`（底座 106 测试）
 > 与 `TEST-REPORT-cl002.md`（桥 139 测试）承载。
@@ -127,3 +137,4 @@
 | 2026-12-01 | 本文件 | CL-029：补 Phase 3 / Phase 5 映射小节；Phase 7 拆版本级/CL 级；补 CL-001/002 归属说明 |
 | 2026-12-01 | 新增 CL-030/031/032 + RELEASE-v0.23.0 | 清理剩余 backlog：录制删除语义、焦点元素读取与中文输入修复、上传内容扫描 |
 | 2026-12-01 | 新增 CL-033 + RELEASE-v0.24.0 | 索引自检自动化：6 类 10 项门禁进 check，负向验证 5/5 |
+| 2026-12-02 | 新增 6 类文档 + CL-034 | 全面 review：产品/功能/架构/模块实现/测试方案/验证报告/改进建议，skills 补到 73/73 |

@@ -1,49 +1,47 @@
 ---
 name: win-resource
-description: 资源与存储（CPU/内存/GPU 指标、磁盘空间、清理分析、清理执行）。
+description: 资源与存储（CPU/内存/磁盘指标、清理分析与执行、调优目录/快照/回滚）。
 tags: [windows, resource, disk, cleanup, performance, mcp]
 triggers:
   - 磁盘满了 / 空间不足
   - CPU 高 / 内存高
   - 清理垃圾 / 临时文件
-  - 磁盘使用率
+  - 性能调优 / 回滚
 requirements: [win-mcp-resource]
 risk: L0-L2
 ---
 
 # win-resource 场景手册
 
-## 能力速查
+## 能力速查（9 项 · 按实现生成）
 
 | 工具 | 风险 | 说明 |
 |---|---|---|
-| `resource.metrics.get` | L0 | CPU/内存/进程数/GPU 单次采样 |
-| `resource.disk.space` | L0 | 各卷容量/可用/使用率/健康 |
-| `resource.cleanup.analyze` | L0 | 用户/系统 TEMP 占用（只读） |
-| `resource.cleanup.execute` | L2 | 清理用户 TEMP（**审批**） |
+| `resource.metrics.get` | L0 | 采样 CPU 使用率、内存总量/可用/使用率、进程数、GPU 名称与驱动版本（只读 L0）。 |
+| `resource.disk.space` | L0 | 列出各卷的容量/可用空间/使用率/健康状态（只读 L0）。 |
+| `resource.cleanup.analyze` | L0 | 统计用户 TEMP 与系统 TEMP 的占用大小与文件数（只读 L0，不删除）。 |
+| `resource.cleanup.execute` | L2 | 删除当前用户 TEMP 目录下的文件（L2，需审批）。 |
+| `resource.tune.catalog` | L0 | 列出可用调优项（key/说明/是否需要管理员/当前值/本会话是否可应用），只读 L0。 |
+| `resource.tune.plan` | L1 | 为选中的 key 建立快照并返回 planId（L1）。 |
+| `resource.tune.apply` | L2 | 按 planId 应用调优（L2 需审批）。 |
+| `resource.tune.rollback` | L2 | 按 snapshotId 逆序回滚一次调优（L2 需审批）。 |
+| `resource.tune.snapshots` | L0 | 列出调优快照（GUID/操作/条目数/时间）与"首次基线"快照（latest，只在第一次生成时写入），只读 L0。 |
 
 ## SOP
 
-### "磁盘满了"
-1. `resource.disk.space` → 定位是哪个盘（`usedPercent` 高的）
-2. `resource.cleanup.analyze` → 看 TEMP 可释放量
-3. 若 TEMP 占比可观：`resource.cleanup.execute { olderThanMinutes: 1440 }` → **审批**（说明只删 1 天前的临时文件）
-4. 批准后返回 `deleted / failed / freedMB`
-5. 复查 `resource.disk.space`
+### "C 盘满了"
+1. `resource.disk.space { }` → 各卷可用空间
+2. `resource.cleanup.analyze { }` → 按目录聚合的可回收量（**只读**）
+3. 让用户勾选要清的项 → `resource.cleanup.execute { targets: [...] }` → L2
 
-> 不要承诺"清完能腾出 X GB"——先 analyze 再报数字。
+### 调优（可回滚）
+1. `resource.tune.catalog { }` → 声明式调优项（服务启动类型、视觉效果等）
+2. `resource.tune.plan { items: [...] }` → planId + 每项的影响
+3. `resource.tune.apply { planId }` → L2（自动先做快照）
+4. 出问题：`resource.tune.rollback { snapshotId }`（**逆序**撤销）
 
-### "机器卡"
-1. `resource.metrics.get` → CPU% / 内存使用率 / 进程数
-2. 内存 > 90% 或 CPU 持续高 → 用 `system.process.list`（win-system）定位进程
-3. 需要结束进程走 `system.process.terminate`（另一个 server）
+## 不要做
 
-### 定期体检
-`resource.metrics.get` + `resource.disk.space` + `resource.cleanup.analyze` 三个 L0 工具可无审批串起来跑。
-
-## 边界
-
-- 清理**只作用于当前用户 TEMP 根目录下的文件**，不递归删目录、不碰系统目录、不清回收站
-- 系统 TEMP（`C:\Windows\Temp`）只统计不清理（需管理员）
-- 无调优能力（电源计划/服务禁用/注册表优化）——不要声称能"优化性能"
-- 指标是单次采样，不是持续监控；不要把一次采样当趋势
+- 不要跳过 analyze 直接 execute（等于盲删）
+- `resource.cleanup.execute` 只删你明确列出的 targets，不要"顺手清一下下载目录"
+- 回滚必须用对应快照；跨快照回滚会打架

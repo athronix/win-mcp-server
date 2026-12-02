@@ -31,6 +31,8 @@
 
 | 项 | 说明 |
 |---|---|
+| IP-1 skills 以 prompts/resources 暴露（**P0，初心缺口**） | 待决策：resources 先行（0.5 天），prompts 次之 |
+| IP-2/3/4/5 | 能力层冒烟 / 桥并发 / cdp.eval 提级 / CI | 见 IMPROVEMENT-PROPOSALS-v0.25.0 |
 | BL-1 真机 IME 会话人工验证 | 提交结果的链路已自动化（中文+emoji 冒烟），候选窗/组字中间态仍需人工 |
 | ~~BL-4~~ 索引自检自动化 | **已完成（CL-033）**：6 类 10 项门禁进 check |
 | BL-5 删除位置精确性 | 只按次数退格，光标跳到中间删除会删错位置 |

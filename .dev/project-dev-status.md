@@ -1,6 +1,6 @@
 # 项目开发状态
 
-> 版本：v0.24.0 · 更新：2026-12-01 · 当前 CL：无（CL-033 已完成）
+> 版本：v0.25.0 · 更新：2026-12-02 · 当前 CL：无（CL-034 已完成，review & proposal 版）
 
 ## 总体进度
 
@@ -10,7 +10,7 @@
 | Phase 2 设计 | ✅ | core / bridge 技术方案、两份测试方案 |
 | Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（73 项能力） |
 | Phase 4 验证 | ✅ | **405 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
-| Phase 5 迭代 | ✅ | CL-001..CL-033 共 33 个变更，问题均在 CL 内闭环 |
+| Phase 5 迭代 | ✅ | CL-001..CL-034 共 34 个变更，问题均在 CL 内闭环 |
 | Phase 6 配套 | ✅ | 部署/用户指南 + 6 个 Skill + 客户端接入包 |
 | Phase 7 交付 | ✅ | 6 索引同步 + 原子提交 + 版本级发版说明 |
 
@@ -48,6 +48,7 @@
 | M27 | DDD 索引与文档规范化（CL-029） | ✅ |
 | M28 | 录制删除语义 + 焦点读取/中文输入 + 上传扫描（CL-030~032） | ✅ |
 | M29 | 索引自检自动化（CL-033，6 类 10 项进 check） | ✅ |
+| M30 | 全面 review + 六类文档 + skills 73/73（CL-034） | ✅ |
 
 ## 质量基线（当前）
 
@@ -63,6 +64,7 @@
 | 类型检查 | 0 error（strict + noUncheckedIndexedAccess） | `npm run typecheck` |
 | 关键 API 文档一致性 | 45/45 | `npm run verify:docs` |
 | 索引自检 | 10/10 | `npm run verify:index` |
+| skills 一致性 | 4/4（73 项全覆盖） | `npm run verify:skills` |
 | 核心模块覆盖率 | classify 93.5% · policy 96.9% · approval 92.2% · audit 96.8% · bridge 84.4% · guard 92.0% · taskmgr 100% | `npx vitest run --coverage` |
 
 > headless 门禁（`npm run check`）= typecheck + 测试 + 5 类 headless 冒烟，任何时刻可跑、结果稳定。
@@ -72,10 +74,22 @@
 
 | 项 | 内容 | 优先级 | 类型 |
 |---|---|---|---|
-| BL-1 | 真机 IME 会话人工验证（候选窗 / 组字中间态；提交结果的链路已自动化覆盖） | P3 | 验证缺口 |
-| ~~BL-4~~ | 索引自检自动化 —— **已完成（CL-033）** | — | 工程债 |
-| BL-5 | 删除位置精确性（当前只按次数退格，光标跳到中间删除会删错位置） | P3 | 功能边界 |
-| BL-6 | 上传压缩包递归扫描（只判最外层条目） | P3 | 功能边界 |
+| IP-1 | skills 以 MCP prompts/resources 暴露（初心缺口，`gateway.ts` 至今 0 处注册） | **P0** | 功能缺口 |
+| IP-2 | 能力层冒烟补齐（14 项只测了内部实现，未测 schema/effectState） | P1 | 测试债 |
+| IP-4 | `browser.cdp.eval` 提到 L3 + 敏感 API 拦截 | P1 | 安全 |
+| IP-5 | CI（`.github/workflows`，GUI 用例标"仅本地"） | P1 | 工程债 |
+| IP-3 | PS 桥并发隔离（单 runspace 会互相阻塞） | P1 | 性能/架构 |
+| IP-6 | 错误码细分（`INVALID_PARAMS` 承载 4 类语义） | P2 | 工程债 |
+| IP-7 | 审计落盘（默认关，需合规说明） | P2 | 工程债 |
+| IP-8 | `verify:index` 的 I3 改按路径匹配（basename 会互相掩盖） | P2 | 工程债 |
+| IP-9 | 测试用例编号统一（P-01/R-01 有冲突） | P3 | 优化 |
+| IP-10 | skills 深度手册（表格已全覆盖，SOP 仍精选） | P2 | 文档 |
+| BL-1 | 真机 IME 人工验证（提交结果链路已自动化） | P3 | 验证缺口 |
+| BL-5 | 删除位置精确性（只按次数退格） | P3 | 功能边界 |
+| BL-6 | 上传压缩包递归扫描（只判最外层） | P3 | 功能边界 |
+
+> 完整方案（证据/影响/工作量/验收）见 `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md`。
+> 建议下一版只做 IP-1 + IP-4 + IP-5（约 3.5 天）。
 
 ## 已知风险
 

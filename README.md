@@ -25,6 +25,7 @@ npm run build
 
 npm test                  # 405 条单元/集成测试（含真机 AST）
 npm run verify:index      # 索引自检：版本一致 / 文件覆盖 / 测试条数 / 文档登记（10 项）
+npm run verify:skills     # skills 自检：能力全覆盖 / 引用存在 / 分域完整 / 与 FUNCTION-SPEC 一致
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
 npm run smoke:bridge      # 6 项 pwsh 桥 + AST
 npm run smoke:desktop     # 18 项 UIA 语义树 / ref / 门控 / watch / batch
@@ -141,6 +142,7 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-031 | 焦点元素读取 + 非 ASCII 输入修复（keybd_event → SendInput） | ✅ |
 | CL-032 | 上传内容扫描（RTLO 伪装 / 压缩包内可执行 / 文档宏） | ✅ |
 | CL-033 | 索引自检自动化（6 类 10 项门禁，进 `check`） | ✅ |
+| CL-034 | 全面 review：六类文档 + skills 73/73 + verify:skills 门禁 | ✅ |
 
 ## 文档
 
@@ -149,7 +151,12 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | `docs/01-investigation/PROJECT-OVERVIEW.md` | 背景、任务理解、验收目标 |
 | `docs/02-design/REQUIREMENT-v0.1.0.md` | FR/NFR 需求基线 |
 | `docs/02-design/TECHNICAL-SOLUTION-core.md` | **代码唯一行为来源**（接口签名/数据模型/实现逻辑） |
-| `docs/03-verification/TEST-REPORT-v0.21.0.md` | **当前质量基线**：393 测试 + 10 类冒烟 + 12 条历史缺陷 |
+| `docs/03-verification/TEST-REPORT-v0.25.0.md` | **当前质量基线**：405 测试 + 564 断言 + 73 能力覆盖矩阵 |
+| `docs/04-peripherals/PRODUCT-MANUAL.md` | 产品说明书（定位/用户/原则/工作流/边界/roadmap） |
+| `docs/04-peripherals/FUNCTION-SPEC.md` | **73 项能力唯一清单**（ID/风险/参数/覆盖） |
+| `docs/02-design/ARCHITECTURE-overview.md` | 整体架构（分层/进程模型/调用链/安全链） |
+| `docs/02-design/DESIGN-modules.md` | 模块实现（13 模块 + 6 server + PS 侧陷阱） |
+| `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | 10 条改进建议（IP-1 P0 起） |
 | `docs/04-peripherals/DEPLOYMENT-GUIDE.md` | 接入配置与排障 |
 | `docs/04-peripherals/USER-GUIDE.md` | 能力清单与审批交互 |
 | `docs/05-delivery/RELEASE-v0.22.0.md` | 版本矩阵、能力清单、门禁结果、升级注意 |

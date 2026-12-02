@@ -11,7 +11,7 @@
 | 定位 | Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件 |
 | 形态 | 6 个对外 MCP server（`win-system/shell/apps/resource/desktop/browser`）+ 1 个共享底座 `@win-mcp/core` |
 | 能力总数 | 73 项（13 / 4 / 8 / 9 / 18 / 21） |
-| 当前版本 | **v0.24.0**（索引自检自动化：6 类 10 项门禁进 check） |
+| 当前版本 | **v0.25.0**（review & proposal：六类文档齐备 + skills 73/73） |
 | 仓库 | `D:/Users/towyq/Documents/Projects/win-mcp-servers` |
 | 上游设计 | `deep-research/win-mcp-skill-plugin/win-mcp-skill-16-proj-review.md` 第 3 章 |
 | 技术栈 | TypeScript 5 + Node 22 + `@modelcontextprotocol/sdk` + zod + vitest + PowerShell 7 |
@@ -67,7 +67,8 @@ npm run smoke:tune           # 12 项：调优快照回滚
 
 npm run verify:docs          # 45 个关键 API 的文档-代码一致性
 npm run verify:index         # 索引自检（版本/覆盖/条数/文档登记，10 项）
-npm run check                # 合并前门禁：typecheck + 索引自检 + test + 全部 headless 冒烟
+npm run verify:skills        # skills 一致性（覆盖/引用/分域/FUNCTION-SPEC，4 项）
+npm run check                # 合并前门禁：typecheck + 索引/skills 自检 + test + 全部 headless 冒烟
 npm run check:gui            # 发布前人工复核：全部 GUI 冒烟
 ```
 
@@ -90,7 +91,7 @@ npm run check:gui            # 发布前人工复核：全部 GUI 冒烟
 | `docs/01-investigation` | Phase 1 调研 |
 | `docs/02-design` | Phase 2 设计（代码唯一行为来源） |
 | `docs/03-verification` | Phase 4 测试报告 |
-| `docs/04-peripherals` | Phase 6 部署/用户手册 |
+| `docs/04-peripherals` | Phase 6 部署/用户手册/产品说明书/功能规格 |
 | `docs/05-delivery` | Phase 7 版本级发版说明 |
 | `docs/changes` | Phase 3/5/7：按 CL 的实现记录 |
 | `.dev` | 六索引 |

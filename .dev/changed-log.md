@@ -2,6 +2,20 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-034 全面 Review：六类文档齐备 + skills 全覆盖（v0.25.0）
+
+| 项 | 内容 |
+|---|---|
+| 定位 | review & proposal：运行时代码零改动（除 skills 与校验脚本） |
+| 对照初心 | F1 「skills 以 prompts/resources 提供」完全未实现（gateway 0 处注册）；F2 skills 覆盖仅 37/73 且缺 UIA/CDP 全部；F3 测试层次不统一（CDP 冒烟测 runtime 不测能力层） |
+| 六类文档 | PRODUCT-MANUAL / FUNCTION-SPEC（73 项，代码解析生成）/ ARCHITECTURE-overview / DESIGN-modules / TEST-PLAN-v0.25.0 / TEST-REPORT-v0.25.0 / IMPROVEMENT-PROPOSALS-v0.25.0 |
+| skills | 6 份重写：37/73 → **73/73**（desktop 5→18、browser 5→21），修正「不含 UIA」失效描述 |
+| 新门禁 | `verify:skills` 4 项（S1 覆盖 / S2 引用存在 / S3 分域完整 / S4 FUNCTION-SPEC 一致），进 check |
+| 验证 | 405 tests / 31 files；headless 82 项；GUI 77 项；共 564 次断言 0 失败；verify:docs 45/45、index 10/10、skills 4/4 |
+| 门禁实战 | 本次拦下 3 次真错：verify-skills 未登记、6 份新文档未登记、SOP 里 7 处工具简称 |
+| 发现的问题 | 10 条 IP：IP-1 P0（prompts/resources）、IP-2（能力层覆盖）、IP-4（cdp.eval 等级）、IP-5（无 CI）… 详见建议文档 |
+| 顺带修复 | `bridge/errors.ts` 从未登记进文件索引（verify:index 的 I3 basename 匹配盲区）→ 已补登记并记为 IP-8 |
+
 ## CL-033 索引自检自动化（v0.24.0）
 
 | 项 | 内容 |
