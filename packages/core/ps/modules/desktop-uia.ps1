@@ -25,11 +25,71 @@ using System.Runtime.InteropServices;
 public struct WINMCP_POINT { public int X; public int Y; }
 public struct WINMCP_LASTINPUTINFO { public uint cbSize; public uint dwTime; }
 
+// SendInput 的键盘并集：KEYBDINPUT.wScan 是 16 位，能承载任意 UTF-16 code unit。
+// 为什么不能用 keybd_event：它的 bScan 只有 8 位，非 ASCII 字符会被拆成
+// 高低两个字节各发一次（"你"=0x4F60 变成 U+0060 + U+004F 两个乱码字）。
+[StructLayout(LayoutKind.Sequential)]
+public struct WINMCP_MOUSEINPUT {
+    public int dx;
+    public int dy;
+    public uint mouseData;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct WINMCP_KEYBDINPUT {
+    public ushort wVk;
+    public ushort wScan;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct WINMCP_HARDWAREINPUT {
+    public uint uMsg;
+    public ushort wParamL;
+    public ushort wParamH;
+}
+
+[StructLayout(LayoutKind.Explicit)]
+public struct WINMCP_INPUTUNION {
+    [FieldOffset(0)] public WINMCP_MOUSEINPUT mi;
+    [FieldOffset(0)] public WINMCP_KEYBDINPUT ki;
+    [FieldOffset(0)] public WINMCP_HARDWAREINPUT hi;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct WINMCP_INPUT {
+    public uint type;
+    public WINMCP_INPUTUNION u;
+}
+
 public class WinMcpInput {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out WINMCP_POINT p);
     [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
     [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint nInputs, WINMCP_INPUT[] pInputs, int cbSize);
+
+    // 发送一个 UTF-16 code unit（KEYEVENTF_UNICODE）。
+    // 代理对（emoji 等）由调用方逐 code unit 送，与输入法提交的行为一致。
+    public static uint SendUnicodeUnit(ushort codeUnit) {
+        WINMCP_INPUT down = new WINMCP_INPUT();
+        down.type = 1; // INPUT_KEYBOARD
+        down.u.ki.wVk = 0;
+        down.u.ki.wScan = codeUnit;
+        down.u.ki.dwFlags = 0x0004; // KEYEVENTF_UNICODE
+        WINMCP_INPUT up = new WINMCP_INPUT();
+        up.type = 1;
+        up.u.ki.wVk = 0;
+        up.u.ki.wScan = codeUnit;
+        up.u.ki.dwFlags = 0x0006; // KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
+        WINMCP_INPUT[] batch = new WINMCP_INPUT[] { down, up };
+        return SendInput(2, batch, Marshal.SizeOf(typeof(WINMCP_INPUT)));
+    }
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref WINMCP_LASTINPUTINFO plii);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
@@ -858,12 +918,12 @@ function Send-KeyUp {
 function Send-UnicodeText {
     param([AllowEmptyString()][string]$Text)
 
+    # 逐 UTF-16 code unit 发送（.ToCharArray() 天然把代理对拆成两个单元）。
+    # 早先用 keybd_event 拆高低字节，导致所有非 ASCII 字符变成乱码 —— 中文输入
+    # 一直是坏的，只是 ASCII 冒烟覆盖不到。
     foreach ($character in $Text.ToCharArray()) {
         $code = [int][char]$character
-        [WinMcpInput]::keybd_event([byte]0, [byte]($code -band 0xFF), [uint32]0x0004, [UIntPtr]::Zero)
-        [WinMcpInput]::keybd_event([byte]0, [byte](($code -shr 8) -band 0xFF), [uint32]0x0004, [UIntPtr]::Zero)
-        [WinMcpInput]::keybd_event([byte]0, [byte]($code -band 0xFF), [uint32]0x0006, [UIntPtr]::Zero)
-        [WinMcpInput]::keybd_event([byte]0, [byte](($code -shr 8) -band 0xFF), [uint32]0x0006, [UIntPtr]::Zero)
+        [void][WinMcpInput]::SendUnicodeUnit([uint16]$code)
     }
 }
 
@@ -895,14 +955,19 @@ function Send-UiInput {
             }
             $primary = ConvertTo-VirtualKey $parts[$parts.Count - 1]
 
-            foreach ($modifier in $modifiers) { Send-KeyDown -VirtualKey $modifier }
-            Start-Sleep -Milliseconds 25
-            Send-KeyDown -VirtualKey $primary
-            Send-KeyUp -VirtualKey $primary
-            Start-Sleep -Milliseconds 25
-            for ($i = $modifiers.Count - 1; $i -ge 0; $i--) { Send-KeyUp -VirtualKey $modifiers[$i] }
+            # Count 主要用于重放里的"删除段"（Backspace x N）。
+            # 上限 200 与 Node 侧的 MAX_DELETE_STEP 对齐。
+            $repeat = [Math]::Min([Math]::Max($Count, 1), 200)
+            for ($n = 0; $n -lt $repeat; $n++) {
+                foreach ($modifier in $modifiers) { Send-KeyDown -VirtualKey $modifier }
+                Start-Sleep -Milliseconds 25
+                Send-KeyDown -VirtualKey $primary
+                Send-KeyUp -VirtualKey $primary
+                Start-Sleep -Milliseconds 25
+                for ($i = $modifiers.Count - 1; $i -ge 0; $i--) { Send-KeyUp -VirtualKey $modifiers[$i] }
+            }
 
-            return [ordered]@{ action = 'press'; chord = $Chord; sent = $true }
+            return [ordered]@{ action = 'press'; chord = $Chord; count = $repeat; sent = $true }
         }
         'type' {
             if ($Text.Length -eq 0) { throw "INVALID_PARAMS: type 需要 text" }

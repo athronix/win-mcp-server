@@ -186,6 +186,26 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       },
     },
     {
+      id: 'desktop.ui.focused',
+      name: '读取焦点元素',
+      description:
+        '读取当前键盘焦点元素（UIA `FocusedElement`）：role / name / automationId / 值 / 是否密码框 / 所属顶层窗口。只读 L1。' +
+        '用途：确认"刚才那串输入到底落到了哪个控件"，以及在不快照整棵树的情况下拿到输入框内容。' +
+        '值来自 ValuePattern，取不到时退回 TextPattern（上限 20000 字符，超出保留尾部）；' +
+        '密码框恒返回空值（`isPassword=true`），不读明文。',
+      risk: 'L1',
+      idempotent: true,
+      timeoutMs: 15_000,
+      inputSchema: {
+        maxChars: z.number().int().min(100).max(20000).optional().describe('值最多返回多少字符，默认 4000'),
+      },
+      async handler(params) {
+        return {
+          data: await guard(call('Get-UiFocusedText', { MaxChars: num(params.maxChars, 4000) })),
+        };
+      },
+    },
+    {
       id: 'desktop.ui.act',
       name: '按 ref 操作元素',
       description:
@@ -255,7 +275,20 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         toX: z.number().int().optional().describe('drag 终点 X'),
         toY: z.number().int().optional().describe('drag 终点 Y'),
         button: z.enum(['left', 'right', 'middle']).optional().describe('鼠标键，默认 left'),
-        count: z.number().int().min(1).max(3).optional().describe('点击次数，默认 1'),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('点击次数，默认 1（press 的重复次数走 repeat）'),
+        repeat: z
+          .number()
+          .int()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('press 的重复次数，默认 1（用于「退格 N 次」这类删除段）'),
         delta: z.number().int().optional().describe('滚轮增量，正数向上，一格 120'),
       },
       async handler(params) {
@@ -271,7 +304,9 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
               ToX: num(params.toX, -1),
               ToY: num(params.toY, -1),
               Button: str(params.button, 'left'),
-              Count: num(params.count, 1),
+              // 同一个 Count 在 PS 侧有两种语义：click 是点击次数（1..3），
+              // press 是重复次数（1..200）。按 action 分流，避免 200 次点击。
+              Count: args.action === 'press' ? num(params.repeat, 1) : num(params.count, 1),
               Delta: num(params.delta, 0),
             }),
           ),
@@ -758,6 +793,8 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '录制里的 focus 步会把对应窗口置前（先 AttachThreadInput 再 SetForegroundWindow 并回读验证），' +
         '所以跨应用流程的按键会落到目标窗口而不是"重放那一刻恰好在前台的窗口"；' +
         '不想要这个行为就传 focusWindows=false（此时跨窗口流程基本必然错位）。' +
+        '`delete` 步表示"先退格 N 次"——录制时选中一段再输入，文本差分看到的是' +
+        '`removed` + `inserted`，只打字不删的话结果是旧文本+新文本。' +
         '建议先 dryRun=true 看计划：它会告诉你每一步能不能对上，不会真的操作。' +
         '不是事务：中途失败不会回滚已执行的步骤。',
       risk: 'L2',
@@ -877,6 +914,26 @@ export function desktopCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
                   await call('Send-UiInput', { Action: 'click', X: action.x, Y: action.y, Chord: '', Text: '', ToX: -1, ToY: -1 });
                 }
                 results.push({ index, kind: 'click', ok: true, via: 'coordinate', degraded: true, x: action.x, y: action.y });
+                continue;
+              }
+
+              if (action.kind === 'delete') {
+                // 录制里"选中再输入"的删除段：先退格再打字，否则结果是旧文本+新文本
+                const count = Math.min(Math.max(action.count ?? 1, 1), 200);
+                if (!dryRun) {
+                  await call(
+                    'Send-UiInput',
+                    { Action: 'press', Chord: 'Backspace', Text: '', X: -1, Y: -1, ToX: -1, ToY: -1, Count: count },
+                    60_000,
+                  );
+                }
+                results.push({
+                  index,
+                  kind: 'delete',
+                  ok: true,
+                  count,
+                  ...(action.truncated === true ? { degraded: true, reason: '删除长度超过单步上限 200，只删了一部分' } : {}),
+                });
                 continue;
               }
 

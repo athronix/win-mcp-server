@@ -104,6 +104,9 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 250
     $screenPoint = $button.PointToScreen((New-Object System.Drawing.Point([int]($button.Width / 2), [int]($button.Height / 2))))
     [Console]::Out.WriteLine("BUTTON|$($screenPoint.X)|$($screenPoint.Y)")
+    # 自报窗口句柄：冒烟需要它做录制作用域过滤。
+    # 靠"当前前台窗口"推断不可靠 —— 同名旧窗口没退干净时会取到别人的 handle。
+    [Console]::Out.WriteLine("WINDOW|$($form.Handle.ToInt64())")
     [Console]::Out.WriteLine("FOREGROUND|$(if ([ClickFg]::GetForegroundWindow() -eq $form.Handle) { 'self' } else { 'other' })")
     [Console]::Out.Flush()
 })

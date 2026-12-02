@@ -31,6 +31,8 @@ const CONTROL_TABLE: Record<string, TableEntry> = {
   'desktop.ui.snapshot': 'other',
   // 等待只是读，不动鼠标键盘；归 other 才不会被门控逼着弹窗
   'desktop.ui.wait': 'other',
+  // 只读焦点元素：不注入输入、不改桌面，不需要门控
+  'desktop.ui.focused': 'other',
   'desktop.ui.watch': 'other',
   // 只订阅事件，不注入任何输入
   'desktop.ui.events': 'other',

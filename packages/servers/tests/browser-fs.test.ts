@@ -138,6 +138,46 @@ describe('路径策略', () => {
       roots: [workDir],
       ...extra,
     });
+
+    /** 最小 zip 构造器（store 方式，不压缩）：只为了让中央目录扫描有真东西可读 */
+    const makeZip = (entries: { name: string; data: string }[]): Buffer => {
+      const locals: Buffer[] = [];
+      const centrals: Buffer[] = [];
+      let offset = 0;
+      for (const entry of entries) {
+        const nameBuf = Buffer.from(entry.name, 'utf8');
+        const data = Buffer.from(entry.data, 'utf8');
+        const local = Buffer.alloc(30 + nameBuf.length);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(20, 4);
+        local.writeUInt32LE(data.length, 18);
+        local.writeUInt32LE(data.length, 22);
+        local.writeUInt16LE(nameBuf.length, 26);
+        nameBuf.copy(local, 30);
+        locals.push(local, data);
+
+        const central = Buffer.alloc(46 + nameBuf.length);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE(20, 4);
+        central.writeUInt16LE(20, 6);
+        central.writeUInt32LE(data.length, 20);
+        central.writeUInt32LE(data.length, 24);
+        central.writeUInt16LE(nameBuf.length, 28);
+        central.writeUInt32LE(offset, 42);
+        nameBuf.copy(central, 46);
+        centrals.push(central);
+        offset += local.length + data.length;
+      }
+      const cd = Buffer.concat(centrals);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(cd.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      return Buffer.concat([...locals, cd, eocd]);
+    };
+
     const cleanup = (): void => {
       if (workDir !== '') rmSync(workDir, { recursive: true, force: true });
       workDir = '';
@@ -256,6 +296,65 @@ describe('路径策略', () => {
           expect(out.totalBytes).toBe(10 + 3);
           expect(out.files.map((item) => item.kind)).toEqual(['png', 'unknown']);
         }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-26 文件名含双向控制符（RTLO 伪装）直接拒', () => {
+      try {
+        let deceptive: string;
+        try {
+          // report<U+202E>fdp.exe 在资源管理器里显示成 reportexe.pdf
+          deceptive = make('report\u202Efdp.exe', 'x');
+        } catch {
+          return; // 文件系统不接受该名字就跳过
+        }
+        const out = evaluateUploadPaths([deceptive], opts());
+        expect(out.ok).toBe(false);
+        if (!out.ok) {
+          expect(out.code).toBe('INVALID_PARAMS');
+          expect(out.message).toContain('双向控制符');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-27 压缩包内含可执行文件 → 告警（不阻断）', () => {
+      try {
+        const archive = make('bundle.zip', makeZip([{ name: 'setup.exe', data: 'MZ' }, { name: 'readme.txt', data: 'hi' }]));
+        const out = evaluateUploadPaths([archive], opts());
+        expect(out.ok).toBe(true);
+        if (out.ok) {
+          expect(out.warnings.join(' ')).toContain('setup.exe');
+          expect(out.warnings.join(' ')).toContain('可执行');
+        }
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-28 文档含 VBA 宏工程 → 告警', () => {
+      try {
+        const doc = make(
+          'contract.docm',
+          makeZip([{ name: 'word/vbaProject.bin', data: 'macro' }, { name: 'word/document.xml', data: '<x/>' }]),
+        );
+        const out = evaluateUploadPaths([doc], opts({ allowExecutable: true }));
+        expect(out.ok).toBe(true);
+        if (out.ok) expect(out.warnings.join(' ')).toContain('宏');
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('F-29 干净的压缩包没有任何告警', () => {
+      try {
+        const archive = make('photos.zip', makeZip([{ name: 'a.txt', data: 'x' }, { name: 'b.png', data: 'y' }]));
+        const out = evaluateUploadPaths([archive], opts());
+        expect(out.ok).toBe(true);
+        if (out.ok) expect(out.warnings).toEqual([]);
       } finally {
         cleanup();
       }

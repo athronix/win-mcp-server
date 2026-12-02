@@ -415,6 +415,8 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
         '内容也做校检：单文件默认上限 50 MiB、单次合计 200 MiB；**可执行/脚本类**（.exe/.bat/.ps1/.lnk 等）' +
         '以及"改了扩展名的可执行文件"（文件头是 MZ 却是 .txt）默认拒绝，需要 `allowExecutable: true`；' +
         '还可用 `allowedExtensions` 限定本次只收哪几种（如只收 png/jpg）。' +
+        '文件名含双向控制符（U+202E 这类，能把 .exe 显示成 .pdf）直接拒绝；' +
+        '压缩包/Office 文档会扫中央目录：内含可执行文件或 VBA 宏只告警不阻断（可能需要人工确认）。' +
         '设置成功后会回读 `input.files` 确认，被页面 onchange 清空的情况会如实反映。',
       risk: 'L2',
       destructive: true,

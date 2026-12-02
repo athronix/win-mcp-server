@@ -27,7 +27,17 @@ export interface RecordedAction {
    * 录制时一旦前台窗口发生变化就插一条 —— 跨应用流程（先点浏览器再点编辑器）
    * 重放时如果不先切窗口，按键会落到"重放那一刻恰好在前台"的窗口里。
    */
-  kind: 'click' | 'wheel' | 'key' | 'type' | 'focus';
+  kind: 'click' | 'wheel' | 'key' | 'type' | 'focus' | 'delete';
+  /**
+   * kind=delete 时要按几次 Backspace。
+   *
+   * 为什么需要它：录制里"选中一段再输入"在文本差分看来是
+   * `removed: "abc", inserted: "xyz"`。只重放 inserted 的话结果是 `abcxyz` ——
+   * 这是 CL-026 留下的真实缺陷。删除段必须先退格再打字。
+   */
+  count?: number;
+  /** delete 步被上限截断（原文删除长度超过 200） */
+  truncated?: boolean;
   x?: number;
   y?: number;
   button?: 'left' | 'right';
@@ -175,6 +185,28 @@ function defaultScriptPath(): string {
 const TYPE_GAP_MS = 1500;
 
 /**
+ * 会产生"文本效果"的编辑键。
+ *
+ * uia-diff 生效时这些键的效果**已经体现在移除/插入的文本里**，再单独重放一次
+ * 就是双重执行 —— 实测得到 "abc" + Backspace(键) + Backspace(delete 步) = "a"。
+ * 所以这类键在差分模式下必须丢弃，由 delete / type 步统一表达。
+ */
+const EDITING_VKS: ReadonlySet<number> = new Set([
+  8, // Backspace
+  46, // Delete
+  13, // Enter（多行框里会插入换行，同样被差分捕获）
+]);
+
+/**
+ * 单步退格上限。
+ *
+ * 上限不是为了省事：真实录制里"全选删除整篇文档"会得到 removed 上千字符，
+ * 逐步退格既慢又可能在重放时把别处内容删掉（焦点跑偏）。超过上限就截断并标
+ * `truncated`，让调用方知道这步只做了一部分。
+ */
+const MAX_DELETE_STEP = 200;
+
+/**
  * 纯文本差分：返回 prev -> next 的插入/删除片段。
  *
  * 用公共前缀 + 公共后缀夹逼，不做真正的 LCS —— 录制只需要"这次多了什么"，
@@ -211,7 +243,8 @@ export function deriveEdits(samples: readonly TextSample[]): TextEdit[] {
   interface Run {
     startValue: string;
     lastValue: string;
-    lastAtMs: number;
+    /** 值**最后一次变化**的时刻（不是最后一次采样的时刻） */
+    lastChangedAtMs: number;
     windowHandle?: number;
     windowTitle?: string;
   }
@@ -220,9 +253,11 @@ export function deriveEdits(samples: readonly TextSample[]): TextEdit[] {
 
   const flush = (key: string, run: Run): void => {
     const diff = diffText(run.startValue, run.lastValue);
-    if (diff === null || diff.inserted.length === 0) return;
+    if (diff === null) return;
+    // 纯删除也要产出：用户按退格删掉的内容必须能被重放
+    if (diff.inserted.length === 0 && diff.removed.length === 0) return;
     edits.push({
-      atMs: run.lastAtMs,
+      atMs: run.lastChangedAtMs,
       key,
       inserted: diff.inserted,
       removed: diff.removed,
@@ -237,19 +272,26 @@ export function deriveEdits(samples: readonly TextSample[]): TextEdit[] {
       runs.set(sample.key, {
         startValue: sample.value,
         lastValue: sample.value,
-        lastAtMs: sample.atMs,
+        lastChangedAtMs: sample.atMs,
         ...(sample.windowHandle !== undefined ? { windowHandle: sample.windowHandle } : {}),
         ...(sample.windowTitle !== undefined ? { windowTitle: sample.windowTitle } : {}),
       });
       continue;
     }
-    if (sample.atMs - run.lastAtMs > TYPE_GAP_MS) {
-      // 停顿太久：上一段结账，这一段的起点是停顿前的值
+    // 采样是每 ~120ms 一次，值没变的样本不能用来判断"停顿"，
+    // 否则任何输入都会被当成连续一段（CL-026 的切段条件就是这么失效的）
+    if (sample.value === run.lastValue) {
+      if (sample.windowHandle !== undefined) run.windowHandle = sample.windowHandle;
+      if (sample.windowTitle !== undefined) run.windowTitle = sample.windowTitle;
+      continue;
+    }
+    if (sample.atMs - run.lastChangedAtMs > TYPE_GAP_MS) {
+      // 距离上次"真正变化"已经超过断点：上一段结账，这一段的起点是变化前的值
       flush(sample.key, run);
       run.startValue = run.lastValue;
     }
     run.lastValue = sample.value;
-    run.lastAtMs = sample.atMs;
+    run.lastChangedAtMs = sample.atMs;
     if (sample.windowHandle !== undefined) run.windowHandle = sample.windowHandle;
     if (sample.windowTitle !== undefined) run.windowTitle = sample.windowTitle;
   }
@@ -324,6 +366,8 @@ export function foldActions(
 
   for (const item of raw) {
     if (item.kind === 'key') {
+      // 差分模式下先丢掉"文本编辑键"：它们的效果已由 delete/type 步表达
+      if (preferEdits && typeof item.vk === 'number' && EDITING_VKS.has(item.vk)) continue;
       const char = item.char ?? '';
       if (!captureText || char.length === 0) {
         // 没开文本捕获 / 特殊键（Enter/Tab/Backspace…）：单独记一个按键
@@ -371,14 +415,29 @@ export function foldActions(
 
   if (preferEdits) {
     for (const edit of edits) {
-      out.push({
-        atMs: edit.atMs,
-        kind: 'type',
-        text: edit.inserted,
-        textSource: 'uia-diff',
-        ...(edit.windowHandle !== undefined ? { windowHandle: edit.windowHandle } : {}),
-        ...(edit.windowTitle !== undefined ? { windowTitle: edit.windowTitle } : {}),
-      });
+      // 先删后打：差分是"前缀/后缀夹逼"，removed 与 inserted 在同一位置，
+      // 且通常紧贴光标左侧 —— 退格 removed 长度次正好回到插入点
+      if (edit.removed.length > 0) {
+        out.push({
+          atMs: edit.atMs,
+          kind: 'delete',
+          count: Math.min(edit.removed.length, MAX_DELETE_STEP),
+          textSource: 'uia-diff',
+          ...(edit.removed.length > MAX_DELETE_STEP ? { truncated: true } : {}),
+          ...(edit.windowHandle !== undefined ? { windowHandle: edit.windowHandle } : {}),
+          ...(edit.windowTitle !== undefined ? { windowTitle: edit.windowTitle } : {}),
+        });
+      }
+      if (edit.inserted.length > 0) {
+        out.push({
+          atMs: edit.atMs,
+          kind: 'type',
+          text: edit.inserted,
+          textSource: 'uia-diff',
+          ...(edit.windowHandle !== undefined ? { windowHandle: edit.windowHandle } : {}),
+          ...(edit.windowTitle !== undefined ? { windowTitle: edit.windowTitle } : {}),
+        });
+      }
     }
     // 采样时间戳和钩子时间戳来自两个时钟，合并后要按时间重排
     out.sort((left, right) => left.atMs - right.atMs);

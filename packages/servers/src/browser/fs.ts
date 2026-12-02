@@ -267,6 +267,107 @@ const EXPECTED_EXTENSIONS: Record<string, readonly string[]> = {
 };
 
 /**
+ * 文件名里的"视觉欺骗"字符。
+ *
+ * U+202E（RIGHT-TO-LEFT OVERRIDE）是经典手法：`report‮fdp.exe` 在资源管理器里
+ * 显示成 `reportexe.pdf`。同类还有几个 bidi 控制符和零宽字符 —— 正常文件名用不到，
+ * 出现即拒绝（不是告警：这类名字没有正当用途）。
+ */
+const DECEPTIVE_NAME_CHARS = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u2028\u2029]/;
+
+/** 文件名是否含双向控制符/零宽字符/裸控制字符 */
+export function hasDeceptiveName(name: string): boolean {
+  if (DECEPTIVE_NAME_CHARS.test(name)) return true;
+  // 允许 \t（极少见但无害），其余 C0 控制字符一律拒绝
+  return /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(name);
+}
+
+/** zip 中央目录里发现的可疑条目 */
+export interface ArchiveScan {
+  /** 内部条目数（解析成功时） */
+  entries: number;
+  /** 内部的可执行/脚本条目（最多 10 个） */
+  executables: string[];
+  /** 是否含 VBA 宏工程 */
+  hasMacro: boolean;
+  /** 是否是有效的 zip（false 时其余字段无意义） */
+  parsed: boolean;
+}
+
+/**
+ * 扫 zip 的中央目录（不展开、不解压）。
+ *
+ * 只需要看"包里有什么文件"，中央目录就够了：它在文件尾部，文件名是明文。
+ * 只读尾部 256 KiB，50 MiB 的包也不会把整个文件读进内存。
+ */
+export function scanZipArchive(target: string, size: number): ArchiveScan {
+  const empty: ArchiveScan = { entries: 0, executables: [], hasMacro: false, parsed: false };
+  if (size < 22) return empty;
+
+  const tailBytes = Math.min(size, 256 * 1024);
+  let buffer: Buffer;
+  try {
+    const fd = openSync(target, 'r');
+    try {
+      buffer = Buffer.alloc(tailBytes);
+      readSync(fd, buffer, 0, tailBytes, size - tailBytes);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return empty;
+  }
+
+  // 从尾部往前找 EOCD（PK\x05\x06）
+  let eocd = -1;
+  for (let index = buffer.length - 22; index >= 0; index -= 1) {
+    if (buffer.readUInt32LE(index) === 0x06054b50) {
+      eocd = index;
+      break;
+    }
+  }
+  if (eocd < 0) return empty;
+
+  const entryCount = buffer.readUInt16LE(eocd + 10);
+  const cdSize = buffer.readUInt32LE(eocd + 12);
+  const cdOffset = buffer.readUInt32LE(eocd + 16);
+  // 中央目录可能落在窗口外（超大包）—— 不猜，直接放弃解析
+  const windowStart = size - tailBytes;
+  if (cdOffset < windowStart || cdOffset + cdSize > size) return empty;
+  const localStart = cdOffset - windowStart;
+  if (localStart < 0 || localStart >= buffer.length) return empty;
+
+  const executables: string[] = [];
+  let hasMacro = false;
+  let index = localStart;
+  let parsed = 0;
+  for (let n = 0; n < entryCount; n += 1) {
+    if (index + 46 > buffer.length) break;
+    if (buffer.readUInt32LE(index) !== 0x02014b50) break;
+    const nameLength = buffer.readUInt16LE(index + 28);
+    const extraLength = buffer.readUInt16LE(index + 30);
+    const commentLength = buffer.readUInt16LE(index + 32);
+    const nameEnd = index + 46 + nameLength;
+    if (nameEnd > buffer.length) break;
+    const name = buffer.toString('utf8', index + 46, nameEnd);
+    const lower = name.toLowerCase();
+    if (lower.endsWith('vbaproject.bin')) hasMacro = true;
+    const ext = path.extname(lower).replace(/^\./, '');
+    if (EXECUTABLE_EXTENSIONS.has(ext) && !executables.includes(name) && executables.length < 10) {
+      executables.push(name);
+    }
+    parsed += 1;
+    index = nameEnd + extraLength + commentLength;
+  }
+
+  if (parsed === 0) return empty;
+  return { entries: parsed, executables, hasMacro, parsed: true };
+}
+
+/** 会走"包里有什么"检查的容器格式扩展名 */
+const ARCHIVE_EXTENSIONS = new Set(['zip', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm', 'jar', 'msix', 'appx', 'vsix']);
+
+/**
  * 汇总一次上传的路径 + 内容检查结果。
  *
  * 失败分支必须分开说，否则调用方不知道该改路径、该加确认、还是该换个文件：
@@ -308,6 +409,15 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
     }
 
     const name = path.basename(checked.path);
+    if (hasDeceptiveName(name)) {
+      return {
+        ok: false,
+        code: 'INVALID_PARAMS',
+        message:
+          `文件名含双向控制符/零宽字符：${JSON.stringify(name)}。` +
+          '这类字符能让 "xxx.exe" 在资源管理器里显示成 "xxx.pdf"，正常文件名用不到，已拒绝。',
+      };
+    }
     const ext = path.extname(name).replace(/^\./, '').toLowerCase();
     const kind = checked.size === 0 ? 'empty' : sniffFileKind(checked.path);
     const looksExecutable = EXECUTABLE_EXTENSIONS.has(ext);
@@ -357,6 +467,22 @@ export function evaluateUploadPaths(files: readonly string[], options: UploadPol
       warnings.push(`${name}：扩展名 .${ext} 与实际内容（${kind}）不一致，请确认上传的是你想要的文件`);
     }
     if (checked.size === 0) warnings.push(`${name}：是空文件，多数表单会拒收`);
+
+    // 容器格式再看一眼"包里有什么"：压缩包塞 exe、文档带宏，都是常见投递手法
+    if (allowedExtensions === undefined || allowedExtensions.has(ext) || ARCHIVE_EXTENSIONS.has(ext)) {
+      if (ARCHIVE_EXTENSIONS.has(ext) || kind === 'zip') {
+        const archive = scanZipArchive(checked.path, checked.size);
+        if (archive.hasMacro) {
+          warnings.push(`${name}：包含 VBA 宏工程（vbaProject.bin），对方站点可能拒收或按宏文档处理`);
+        }
+        if (archive.executables.length > 0) {
+          warnings.push(
+            `${name}：压缩包内含可执行/脚本文件（${archive.executables.join(', ')}）` +
+              `${archive.executables.length >= 10 ? ' 等' : ''}，请确认这是你要交付的内容`,
+          );
+        }
+      }
+    }
 
     totalBytes += checked.size;
     accepted.push({ path: checked.path, name, size: checked.size, ext, kind });

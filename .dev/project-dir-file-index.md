@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-01 · 版本 v0.22.0
+> 最后更新：2026-12-01 · 版本 v0.23.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -75,9 +75,9 @@
 | `desktop/gate.ts` | 三档门控、租约、夺回判定（STEAL_IDLE_MS / OWN_GRACE_MS） | CL-011 / CL-015 |
 | `desktop/consent.ts` | 独立进程倒计时同意框（退出码 10/11/12/13） | CL-011 |
 | `desktop/indicator.ts` | 琥珀边缘指示器（`WIN_MCP_DESKTOP_INDICATOR=0` 可关） | CL-015 |
-| `desktop/control-policy.ts` | CONTROL_TABLE（direct/possible/other），未登记 fail-closed | CL-011 |
+| `desktop/control-policy.ts` | CONTROL_TABLE（direct/possible/other），未登记 fail-closed；`desktop.ui.focused` 归 other | CL-011 / CL-031 |
 | `desktop/uia-events.ts` | UIA 事件行协议解析、property 快速路径 | CL-017 / CL-020 / CL-021 |
-| `desktop/recorder.ts` | 录制裁剪：`foldActions` / `diffText` / `deriveEdits` / `RecordingStore` | CL-023 / CL-026 |
+| `desktop/recorder.ts` | 录制裁剪：`foldActions` / `diffText` / `deriveEdits` / `RecordingStore`；差分模式编辑键去重、delete 步 | CL-023 / CL-026 / CL-030 |
 | `index.ts` | 包公开 API | — |
 
 ## `packages/core/ps/`（PowerShell 侧）
@@ -90,14 +90,14 @@
 | `modules/apps.ps1` | winget 查询/计划/应用/已装精确检测、启动应用 |
 | `modules/resource.ps1` | 指标/卷空间/清理分析/临时文件清理/调优目录/快照/回滚 |
 | `modules/desktop.ps1` | 截图/窗口枚举/窗口控制/`Focus-Window`（AttachThreadInput + 回读验证）/剪贴板/门控状态 |
-| `modules/desktop-uia.ps1` | UIA 语义树、ref 解析、动作执行、键鼠注入、等待、watch、坐标反查、`Get-UiFocusedText` |
+| `modules/desktop-uia.ps1` | UIA 语义树、ref 解析、动作执行、键鼠注入（`SendInput` 送 Unicode 单元）、等待、watch、坐标反查、`Get-UiFocusedText` |
 | `modules/browser.ps1` | 浏览器配置/书签/打开 URL（CDP 部分在 Node 侧） |
 | `consent-dialog.ps1` | 门控同意框（独立进程，倒计时，退出码约定） |
 | `control-indicator.ps1` | 琥珀边缘指示器（`WS_EX_TRANSPARENT｜NOACTIVATE｜TOOLWINDOW`） |
 | `uia-event-agent.ps1` | STA + `Application.Run()` 事件代理；行协议 `READY｜` / `EVT｜` / `DONE｜` |
 | `uia-record-agent.ps1` | 低级钩子录制代理；只记坐标 + `WindowFromPoint`，语义由 Node 侧异步反查 |
 
-## `packages/core/tests/`（18 文件 / 234 条）
+## `packages/core/tests/`（18 文件 / 242 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -118,7 +118,7 @@
 | `desktop-indicator.test.ts` | 10 | 指示器生命周期（失败不影响门控） |
 | `plan.test.ts` | 14 | planId 指纹 / 一次性 / TTL / LRU |
 | `uia-events.test.ts` | 9 | 事件行协议 / property 快速路径 |
-| `recorder.test.ts` | 22 | 折叠聚合 / 窗口 focus 插入 / IME 文本差分 |
+| `recorder.test.ts` | 30 | 折叠聚合 / focus 插入 / 文本差分 / 删除段（delete） |
 
 ## `packages/servers/src/`（7 目录 21 文件）
 
@@ -128,16 +128,16 @@
 | `shell/capabilities.ts` + `bash-classify.ts` + `bin.ts` | 4 | Git-Bash 受控执行 + bash 危险语法分级 |
 | `apps/capabilities.ts` + `plan.ts` + `bin.ts` | 8 | winget 查询/计划/应用、应用清单、启动应用 |
 | `resource/capabilities.ts` + `bin.ts` | 9 | 指标/卷空间/清理分析/清理/调优目录/计划/应用/回滚/快照 |
-| `desktop/capabilities.ts` + `bin.ts` | 17 | 截图/窗口/剪贴板/UIA 快照/act/wait/watch/events/batch/input/control/recorder |
+| `desktop/capabilities.ts` + `bin.ts` | 18 | 截图/窗口/剪贴板/UIA 快照/act/wait/watch/events/batch/input/control/recorder |
 | `browser/capabilities.ts` + `bin.ts` | 21 | 配置/书签/打开 URL/CDP（status/launch/attach/navigate/snapshot/act/wait/frames/batch/screenshot/tabs/eval/upload/download/downloads/tab.close） |
 | `browser/cdp.ts` | — | CDP 连接（`swapLoopbackHost` / `connectEndpoint` / `fetchVersion` / `targetIdOf`） |
 | `browser/page.ts` | — | PageController：快照合并 / OOPIF / 遮挡传递 / act / wait / upload |
 | `browser/runtime.ts` | — | 浏览器生命周期、tab 管理、下载监听与完成判定 |
-| `browser/fs.ts` | — | 上传路径+内容策略（大小/可执行/伪装/白名单）、下载结果识别、文件头嗅探 |
+| `browser/fs.ts` | — | 上传路径+内容策略（大小/可执行/RTLO 伪装/白名单/zip 中央目录扫描）、下载结果识别、文件头嗅探 |
 | `shared/errors.ts` | — | `guard()` / `toToolError()` / ToolFailure 直通 |
 | `shared/runner.ts` | — | 能力 → 桥调用的统一封装 |
 
-## `packages/servers/tests/`（13 文件 / 159 条）
+## `packages/servers/tests/`（13 文件 / 163 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -153,7 +153,7 @@
 | `cdp-oopif.test.ts` | 9 | OOPIF 附着 / 父子关系 / 子树摘除 |
 | `cdp-occlusion.test.ts` | 7 | 嵌套遮挡按父 session 分组 + 传递 |
 | `cdp-upload.test.ts` | 10 | 上传 session 路由 / objectId 链路 |
-| `browser-fs.test.ts` | 25 | 路径策略 + 内容校验 + 下载识别 |
+| `browser-fs.test.ts` | 29 | 路径策略 + 内容校验 + 压缩包/RTLO 扫描 + 下载识别 |
 
 ## `scripts/`
 
@@ -210,11 +210,13 @@
 | `03-verification/TEST-REPORT-v0.1.0.md` | Phase 4 | ✅ |
 | `03-verification/TEST-REPORT-cl002.md` | Phase 4（CL-002） | ✅ |
 | `03-verification/TEST-REPORT-v0.21.0.md` | Phase 4（当前基线） | ✅ |
+| `05-delivery/RELEASE-v0.23.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/USER-GUIDE.md` | Phase 6 | ✅ |
 | `05-delivery/RELEASE-v0.22.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `changes/CL-003.md` … `CL-027-028.md` | Phase 7（按 CL 的实现记录） | ✅ |
 | `changes/CL-029.md` | Phase 7（DDD 索引规范化） | ✅ |
+| `changes/CL-030.md` / `CL-031.md` / `CL-032.md` | Phase 7（backlog 清理：删除语义 / 焦点读取 / 上传扫描） | ✅ |
 
 ## 索引自检（每次提交前）
 

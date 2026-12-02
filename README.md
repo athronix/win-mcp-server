@@ -23,7 +23,7 @@ Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP ser
 npm install
 npm run build
 
-npm test                  # 393 条单元/集成测试（含真机 AST）
+npm test                  # 405 条单元/集成测试（含真机 AST）
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
 npm run smoke:bridge      # 6 项 pwsh 桥 + AST
 npm run smoke:desktop     # 18 项 UIA 语义树 / ref / 门控 / watch / batch
@@ -33,7 +33,7 @@ npm run smoke:browser-fs  # 30 项嵌套 OOPIF + 上传内容校验 + 下载识�
 npm run smoke:uia-events  # 12 项 UIA 原生事件（真机，自己起关 notepad）
 npm run smoke:plan        # 16 项 winget 计划 + 注册表备份回滚
 npm run smoke:tune        # 12 项资源调优快照与回滚
-npm run smoke:recorder    # 14 项录制 → 计划 → 重放闭环 + 窗口切换/文本差分（真机）
+npm run smoke:recorder    # 19 项录制 → 计划 → 重放 + 窗口/删除/中文文本（真机）
 
 # 自动化检查分两档：
 npm run check             # typecheck + 单测 + 全部 headless 冒烟（任何时刻可跑，结果稳定）
@@ -59,7 +59,7 @@ node examples/demo-server.mjs --http 8765   # HTTP + /health
 | `win-shell` | `node packages/servers/dist/shell/bin.js` | 4 | ✅ v0.4.0 |
 | `win-apps` | `node packages/servers/dist/apps/bin.js` | 8 | ✅ v0.10.0（plan/apply） |
 | `win-resource` | `node packages/servers/dist/resource/bin.js` | 9 | ✅ v0.11.0（含调优回滚） |
-| `win-desktop` | `node packages/servers/dist/desktop/bin.js` | 17 | ✅ v0.20.0（UIA + 键鼠 + 门控 + wait/watch/batch/events/录制回放 + 窗口切换/IME 文本） |
+| `win-desktop` | `node packages/servers/dist/desktop/bin.js` | 18 | ✅ v0.23.0（UIA + 键鼠 + 门控 + wait/watch/batch/events/录制回放 + 焦点元素读取） |
 | `win-browser` | `node packages/servers/dist/browser/bin.js` | 21 | ✅ v0.21.0（书签 + CDP + 嵌套 OOPIF + 遮挡传递 + 上传内容校验 + 下载识别） |
 
 system 能力：`system.info.get`、`service.list/control`、`process.list/terminate`、`eventlog.query`、`task.list`、`registry.read/write`、`startup.list`、`network.get`。
@@ -136,6 +136,9 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-026 | 录制补全：窗口切换 `focus` 步 + IME 组字文本差分 | ✅ |
 | CL-027/028 | 上传内容校验（大小/可执行/伪装）+ 下载结果识别（下到登录页） | ✅ |
 | CL-029 | DDD 索引与文档规范化（6 索引重写 + 基线报告 + 发版说明） | ✅ |
+| CL-030 | 录制回放的删除语义（delete 步 + 差分模式编辑键去重） | ✅ |
+| CL-031 | 焦点元素读取 + 非 ASCII 输入修复（keybd_event → SendInput） | ✅ |
+| CL-032 | 上传内容扫描（RTLO 伪装 / 压缩包内可执行 / 文档宏） | ✅ |
 
 ## 文档
 

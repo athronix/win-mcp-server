@@ -143,21 +143,42 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(edits.map((item) => item.inserted)).toEqual(['abc', 'def']);
   });
 
+  it('R-17c 稠密采样（每 120ms）下停顿仍能切段（切段依据是"值变化时刻"，不是采样时刻）', () => {
+    // 打 abc → 停 1.8s → 退格 1 次 → 停 1.8s → 打 d，采样每 120ms 一次
+    const dense: { atMs: number; key: string; value: string; windowHandle?: number }[] = [];
+    const push = (from: number, to: number, value: string) => {
+      for (let t = from; t <= to; t += 120) dense.push({ atMs: t, key: 'k', value, windowHandle: 1 });
+    };
+    push(0, 600, '');
+    push(720, 1200, 'abc');
+    push(1320, 3000, 'abc'); // 停顿期间值不变
+    push(3120, 3300, 'ab');
+    push(3420, 4800, 'ab');
+    push(4920, 5160, 'abd');
+    const edits = deriveEdits(dense);
+    expect(edits.map((item) => ({ i: item.inserted, r: item.removed }))).toEqual([
+      { i: 'abc', r: '' },
+      { i: '', r: 'c' },
+      { i: 'd', r: '' },
+    ]);
+  });
+
   it('R-18 有采样结果时用 uia-diff 文本，ASCII 字符键不再单独成步（特殊键保留）', () => {
     const actions = foldActions(
       [
         rawKey(0, 'n', 78),
         rawKey(60, 'i', 73),
-        rawKey(120, '', 13), // Enter
+        rawKey(120, '', 9), // Tab：不改变文本，必须保留
       ],
       true,
       { edits: [{ atMs: 130, key: 'k', inserted: '你好', removed: 'ni', windowHandle: 1 }] },
     );
     const kinds = actions.filter((item) => item.kind !== 'focus').map((item) => item.kind);
-    expect(kinds).toEqual(['key', 'type']);
+    // 组字过程 removed="ni"：先删 2 个字符再打"你好"，否则结果是 "ni你好"
+    expect(kinds).toEqual(['key', 'delete', 'type']);
     const typed = actions.find((item) => item.kind === 'type');
     expect(typed).toMatchObject({ text: '你好', textSource: 'uia-diff', windowHandle: 1 });
-    expect(actions.find((item) => item.kind === 'key')?.vk).toBe(13);
+    expect(actions.find((item) => item.kind === 'key')?.vk).toBe(9);
   });
 
   it('R-19 没有采样结果时退回 keymap（英文仍可用）', () => {
@@ -170,7 +191,7 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     const actions = foldActions(
       [
         rawClick(100, 5, 5),
-        rawKey(400, '', 13),
+        rawKey(400, '', 9),
       ],
       true,
       { edits: [{ atMs: 200, key: 'k', inserted: 'X', removed: '' }] },
@@ -180,9 +201,71 @@ describe('IME 组字：焦点文本采样 + 差分', () => {
     expect(body.map((item) => item.atMs)).toEqual([100, 200, 400]);
   });
 
-  it('R-21 只有删除没有插入时不产出 type（重放不做删除）', () => {
+  it('R-21 纯删除也产出 edit（否则重放少删一次）', () => {
     const edits = deriveEdits([sample(0, 'abc'), sample(50, 'ab')]);
-    expect(edits).toEqual([]);
+    expect(edits).toHaveLength(1);
+    expect(edits[0]).toMatchObject({ inserted: '', removed: 'c' });
+  });
+
+  it('R-21b 纯删除 → 只生成 delete 步，不产生空 type', () => {
+    const actions = foldActions([], true, { edits: [{ atMs: 10, key: 'k', inserted: '', removed: 'c' }] });
+    expect(actions.map((item) => item.kind)).toEqual(['delete']);
+    expect(actions[0]?.count).toBe(1);
+  });
+
+  it('R-22 替换（先删后插）生成 delete + type，顺序正确', () => {
+    const actions = foldActions([], true, {
+      edits: [{ atMs: 100, key: 'k', inserted: 'xyz', removed: 'abc', windowHandle: 1 }],
+    });
+    const body = actions.filter((item) => item.kind !== 'focus');
+    expect(body.map((item) => item.kind)).toEqual(['delete', 'type']);
+    expect(body[0]).toMatchObject({ kind: 'delete', count: 3, textSource: 'uia-diff' });
+    expect(body[1]).toMatchObject({ kind: 'type', text: 'xyz', textSource: 'uia-diff' });
+  });
+
+  it('R-23 纯插入不产生多余 delete 步', () => {
+    const actions = foldActions([], true, { edits: [{ atMs: 10, key: 'k', inserted: 'hi', removed: '' }] });
+    expect(actions.map((item) => item.kind)).toEqual(['type']);
+  });
+
+  it('R-24 删除段超过 200 截断并标 truncated', () => {
+    const actions = foldActions([], true, {
+      edits: [{ atMs: 10, key: 'k', inserted: 'x', removed: 'a'.repeat(260) }],
+    });
+    const del = actions.find((item) => item.kind === 'delete');
+    expect(del).toMatchObject({ kind: 'delete', count: 200, truncated: true });
+  });
+
+  it('R-26 差分模式下 Backspace/Delete/Enter 不再单独成 key 步（避免双重删除/双换行）', () => {
+    const actions = foldActions(
+      [
+        rawKey(0, 'a', 65),
+        rawKey(100, '', 8), // Backspace
+        rawKey(200, '', 13), // Enter
+      ],
+      true,
+      { edits: [{ atMs: 150, key: 'k', inserted: '', removed: 'a', windowHandle: 1 }] },
+    );
+    const body = actions.filter((item) => item.kind !== 'focus');
+    expect(body.map((item) => item.kind)).toEqual(['delete']);
+    expect(body[0]?.count).toBe(1);
+  });
+
+  it('R-27 非差分模式仍保留 Backspace（keymap 路径靠它删除）', () => {
+    const actions = foldActions([rawKey(0, 'a', 65), rawKey(100, '', 8)], true, { edits: [] });
+    const body = actions.filter((item) => item.kind !== 'focus');
+    expect(body.map((item) => item.kind)).toEqual(['type', 'key']);
+    expect(body[1]?.vk).toBe(8);
+  });
+
+  it('R-25 真实"全选替换"链路：采样 → 差分 → delete+type', () => {
+    const edits = deriveEdits([sample(0, 'abc'), sample(100, 'xyz')]);
+    expect(edits).toHaveLength(1);
+    expect(edits[0]).toMatchObject({ inserted: 'xyz', removed: 'abc' });
+    const actions = foldActions([], true, { edits });
+    const body = actions.filter((item) => item.kind !== 'focus');
+    expect(body.map((item) => item.kind)).toEqual(['delete', 'type']);
+    expect(body[0]?.count).toBe(3);
   });
 });
 

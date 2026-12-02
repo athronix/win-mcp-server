@@ -1,6 +1,6 @@
 # 项目开发状态
 
-> 版本：v0.22.0 · 更新：2026-12-01 · 当前 CL：无（CL-029 已完成）
+> 版本：v0.23.0 · 更新：2026-12-01 · 当前 CL：无（CL-030/031/032 已完成）
 
 ## 总体进度
 
@@ -8,9 +8,9 @@
 |---|---|---|
 | Phase 1 调研 | ✅ | PROJECT-OVERVIEW、CONTEXT-ANALYSIS-cl002、CONTEXT-ANALYSIS-cl029 |
 | Phase 2 设计 | ✅ | core / bridge 技术方案、两份测试方案 |
-| Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（72 项能力） |
-| Phase 4 验证 | ✅ | **393 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
-| Phase 5 迭代 | ✅ | CL-001..CL-029 共 29 个变更，问题均在 CL 内闭环 |
+| Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（73 项能力） |
+| Phase 4 验证 | ✅ | **405 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
+| Phase 5 迭代 | ✅ | CL-001..CL-032 共 32 个变更，问题均在 CL 内闭环 |
 | Phase 6 配套 | ✅ | 部署/用户指南 + 6 个 Skill + 客户端接入包 |
 | Phase 7 交付 | ✅ | 6 索引同步 + 原子提交 + 版本级发版说明 |
 
@@ -46,18 +46,19 @@
 | M25 | 录制窗口切换 + IME 文本差分（CL-026） | ✅ |
 | M26 | 上传内容校验 + 下载结果识别（CL-027/028） | ✅ |
 | M27 | DDD 索引与文档规范化（CL-029） | ✅ |
+| M28 | 录制删除语义 + 焦点读取/中文输入 + 上传扫描（CL-030~032） | ✅ |
 
 ## 质量基线（当前）
 
 | 指标 | 值 | 门禁命令 |
 |---|---|---|
-| 单元/集成测试 | **393 passed / 31 files / 0 skip** | `npm test` |
+| 单元/集成测试 | **405 passed / 31 files / 0 skip** | `npm test` |
 | 底座冒烟 | 12/12 | `npm run smoke` |
 | 桥冒烟 | 6/6 | `npm run smoke:bridge` |
 | CDP 冒烟 | 20/20 | `npm run smoke:cdp` |
 | OOPIF 冒烟 | 14/14 | `npm run smoke:oopif` |
 | 浏览器文件冒烟 | 30/30 | `npm run smoke:browser-fs` |
-| 真机 GUI 冒烟 | desktop 18 / uia-events 12 / recorder 14 / plan 16 / tune 12 | `npm run check:gui` |
+| 真机 GUI 冒烟 | desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 | `npm run check:gui` |
 | 类型检查 | 0 error（strict + noUncheckedIndexedAccess） | `npm run typecheck` |
 | 关键 API 文档一致性 | 45/45 | `npm run verify:docs` |
 | 核心模块覆盖率 | classify 93.5% · policy 96.9% · approval 92.2% · audit 96.8% · bridge 84.4% · guard 92.0% · taskmgr 100% | `npx vitest run --coverage` |
@@ -69,10 +70,10 @@
 
 | 项 | 内容 | 优先级 | 类型 |
 |---|---|---|---|
-| BL-1 | 真机 IME 会话验证（候选窗 / 组字中间态） | P2 | 验证缺口 |
-| BL-2 | 录制回放"删除"语义（当前只重放插入，Backspace 走按键） | P3 | 功能缺口 |
-| BL-3 | 上传不做病毒/内容扫描（只判可执行/过大/格式） | P3 | 明确边界 |
+| BL-1 | 真机 IME 会话人工验证（候选窗 / 组字中间态；提交结果的链路已自动化覆盖） | P3 | 验证缺口 |
 | BL-4 | 索引自检自动化（文件存在性 / 数字一致性 / 版本一致） | P2 | 工程债 |
+| BL-5 | 删除位置精确性（当前只按次数退格，光标跳到中间删除会删错位置） | P3 | 功能边界 |
+| BL-6 | 上传压缩包递归扫描（只判最外层条目） | P3 | 功能边界 |
 
 ## 已知风险
 
@@ -87,3 +88,5 @@
 | UIA 读属性遇无响应窗口会挂 | 采样/反查可能卡数百 ms | property 事件只读 eventArgs；采样串行且跳过重叠 tick |
 | 遮挡只判宿主 iframe 矩形中心 | 部分遮挡（只露 1px）不报 | 已知边界，文档化在 CL-025 |
 | 索引数字靠人工维护 | 易失真（本 CL 的动因） | BL-4：加自动化索引自检 |
+| 差分录制依赖 UIA 能读到值 | 自绘控件/终端退化成按键回放 | 结果里 `textSource=keymap` 明示 |
+| 录制删除只按次数退格 | 光标跳到中间删除时会删错位置 | CL-030 边界；BL-5 记录 |

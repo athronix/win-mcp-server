@@ -2,6 +2,23 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-030 / CL-031 / CL-032 清空 DDD backlog（v0.23.0）
+
+三件事合并为一版：都是 v0.22.0 之前列在 backlog 里的未完成项。
+
+| CL | 内容 | 关键点 |
+|---|---|---|
+| CL-030 | 录制回放删除语义 | 新增 `delete` 步（按 removed 长度退格，上限 200）+ press 支持 repeat；修三个真 bug：纯删除被丢弃、切段条件用采样间隔（永不成立）、差分模式 Backspace 双重执行 |
+| CL-031 | 焦点元素读取 + 非 ASCII 输入修复 | 新能力 `desktop.ui.focused`(L1)；**中文输入一直是坏的** —— keybd_event 的 bScan 只有 8 位，非 ASCII 被拆成高低字节乱码，改 SendInput 的 16 位 wScan |
+| CL-032 | 上传内容扫描 | RTLO/双向控制符文件名拒绝；zip 中央目录扫描（内嵌可执行 / VBA 宏）只告警；不递归、不扫毒 |
+
+| 项 | 结果 |
+|---|---|
+| 测试 | 393 → **405**（31 文件）；recorder 22→30、browser-fs 25→29 |
+| 冒烟 | smoke:recorder 14 → **19/19**；smoke:browser-fs 30/30 回归 |
+| 能力数 | 72 → **73**（desktop 17→18） |
+| 教训 | CL-026 的 IME 验证只打了 ASCII `hello`，等于没验证中文；**验证选错样本等于没验证** |
+
 ## CL-029 DDD 索引与文档规范化（v0.22.0）
 
 | 项 | 内容 |
