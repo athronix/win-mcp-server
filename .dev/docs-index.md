@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.25.0 · 最后更新：2026-12-02
+> 文档版本：v0.26.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -34,7 +34,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-034.md` | 28 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-036.md` | 30 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -53,7 +53,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 28 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 30 份 |
 
 ## Phase 6 配套
 
@@ -74,6 +74,7 @@
 | `docs/05-delivery/RELEASE-v0.23.0.md` | 发版说明：backlog 清理版（73 项能力 / 405 测试 / 三项修复） | ✅ |
 | `docs/05-delivery/RELEASE-v0.24.0.md` | 发版说明：索引自检门禁版（新增 verify:index） | ✅ |
 | `docs/05-delivery/RELEASE-v0.25.0.md` | 发版说明：review & proposal 版（六类文档 + skills 73/73） | ✅ |
+| `docs/05-delivery/RELEASE-v0.26.0.md` | 发版说明：IP-1 + IP-4（skills 协议出口 + eval 护栏） | ✅ |
 
 ### CL 级
 
@@ -107,6 +108,8 @@
 | `docs/changes/CL-032.md` | 上传内容扫描（RTLO / 压缩包可执行 / 宏） | ✅ |
 | `docs/changes/CL-033.md` | 索引自检自动化（6 类 10 项 + 负向验证） | ✅ |
 | `docs/changes/CL-034.md` | 全面 review：六类文档 + skills 全覆盖 + verify:skills 门禁 | ✅ |
+| `docs/changes/CL-035.md` | skills 以 MCP prompts/resources 暴露（resource 全文 + 能力清单 + SOP prompt） | ✅ |
+| `docs/changes/CL-036.md` | eval 内容护栏（7 类敏感 API + 返回值截断） | ✅ |
 
 > CL-001 / CL-002 无独立文件：其内容由 `TEST-REPORT-v0.1.0.md`（底座 106 测试）
 > 与 `TEST-REPORT-cl002.md`（桥 139 测试）承载。
@@ -137,4 +140,5 @@
 | 2026-12-01 | 本文件 | CL-029：补 Phase 3 / Phase 5 映射小节；Phase 7 拆版本级/CL 级；补 CL-001/002 归属说明 |
 | 2026-12-01 | 新增 CL-030/031/032 + RELEASE-v0.23.0 | 清理剩余 backlog：录制删除语义、焦点元素读取与中文输入修复、上传内容扫描 |
 | 2026-12-01 | 新增 CL-033 + RELEASE-v0.24.0 | 索引自检自动化：6 类 10 项门禁进 check，负向验证 5/5 |
+| 2026-12-02 | 新增 CL-035/036 + RELEASE-v0.26.0 | IP-1 skills 协议出口 + IP-4 eval 内容护栏 |
 | 2026-12-02 | 新增 6 类文档 + CL-034 | 全面 review：产品/功能/架构/模块实现/测试方案/验证报告/改进建议，skills 补到 73/73 |

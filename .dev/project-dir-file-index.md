@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.25.0
+> 最后更新：2026-12-02 · 版本 v0.26.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -54,6 +54,7 @@
 | `guard/expect.ts` | `expect[]` 断言求值（≤16 条） | FR-106 |
 | `guard/ledger.ts` | effect_state 账本、禁盲重试 | FR-106 |
 | `taskmgr/semaphore.ts` | 分类信号量（DESKTOP=1 等） | FR-107 |
+| `transport/skills.ts` | skills 的 MCP 暴露面：resource（手册全文/能力清单）+ prompt（SOP 小节）生成（CL-035） |
 | `transport/gateway.ts` | 工具注册、`toCallResult`、stdio/HTTP、`PolicyControlProvider` | FR-108 |
 | `util/ids.ts` | traceId / approvalId / actionId | — |
 
@@ -98,7 +99,7 @@
 | `uia-event-agent.ps1` | STA + `Application.Run()` 事件代理；行协议 `READY｜` / `EVT｜` / `DONE｜` |
 | `uia-record-agent.ps1` | 低级钩子录制代理；只记坐标 + `WindowFromPoint`，语义由 Node 侧异步反查 |
 
-## `packages/core/tests/`（18 文件 / 242 条）
+## `packages/core/tests/`（19 文件 / 253 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -119,6 +120,7 @@
 | `desktop-indicator.test.ts` | 10 | 指示器生命周期（失败不影响门控） |
 | `plan.test.ts` | 14 | planId 指纹 / 一次性 / TTL / LRU |
 | `uia-events.test.ts` | 9 | 事件行协议 / property 快速路径 |
+| `skills-surface.test.ts` | 11 | SOP 解析 / 目录加载 / 能力清单 / 注册（CL-035） |
 | `recorder.test.ts` | 30 | 折叠聚合 / focus 插入 / 文本差分 / 删除段（delete） |
 
 ## `packages/servers/src/`（7 目录 21 文件）
@@ -134,11 +136,12 @@
 | `browser/cdp.ts` | — | CDP 连接（`swapLoopbackHost` / `connectEndpoint` / `fetchVersion` / `targetIdOf`） |
 | `browser/page.ts` | — | PageController：快照合并 / OOPIF / 遮挡传递 / act / wait / upload |
 | `browser/runtime.ts` | — | 浏览器生命周期、tab 管理、下载监听与完成判定 |
+| `browser/eval-guard.ts` | — | eval 脚本内容护栏：7 类敏感 API 检测（CL-036） |
 | `browser/fs.ts` | — | 上传路径+内容策略（大小/可执行/RTLO 伪装/白名单/zip 中央目录扫描）、下载结果识别、文件头嗅探 |
 | `shared/errors.ts` | — | `guard()` / `toToolError()` / ToolFailure 直通 |
 | `shared/runner.ts` | — | 能力 → 桥调用的统一封装 |
 
-## `packages/servers/tests/`（13 文件 / 163 条）
+## `packages/servers/tests/`（14 文件 / 171 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -154,6 +157,7 @@
 | `cdp-oopif.test.ts` | 9 | OOPIF 附着 / 父子关系 / 子树摘除 |
 | `cdp-occlusion.test.ts` | 7 | 嵌套遮挡按父 session 分组 + 传递 |
 | `cdp-upload.test.ts` | 10 | 上传 session 路由 / objectId 链路 |
+| `browser-eval-guard.test.ts` | 8 | eval 敏感 API 拦截 / 误伤边界 / 扫描上限（CL-036） |
 | `browser-fs.test.ts` | 29 | 路径策略 + 内容校验 + 压缩包/RTLO 扫描 + 下载识别 |
 
 ## `scripts/`
@@ -172,6 +176,7 @@
 | `smoke-tune.mjs` | 12 项资源调优快照与回滚（真机） |
 | `verify-doc-api.mjs` | 45 个关键 API 文档-代码一致性门禁 |
 | `verify-index.mjs` | 索引自检门禁：六索引齐全 / 版本一致 / 文件覆盖 / 引用存在 / 测试条数 / 文档登记（BL-4） |
+| `smoke-skills.mjs` | 8 项：resources/list/read + prompts/list/get 走真实协议（CL-035） |
 | `verify-skills.mjs` | skills 一致性门禁：能力全覆盖 / 引用存在 / 分域完整 / FUNCTION-SPEC 与实现一致（CL-034） |
 | `click-target.ps1` | 冒烟靶子窗口（按钮 + 输入框 + 强制前台 + 可指定标题/位置） |
 | `click-at.ps1` | 在指定坐标注入一次点击（外部进程，用于录制/GUI 冒烟） |
@@ -222,6 +227,7 @@
 | `05-delivery/RELEASE-v0.23.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `05-delivery/RELEASE-v0.24.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `05-delivery/RELEASE-v0.25.0.md` | Phase 7（review & proposal 版） | ✅ |
+| `05-delivery/RELEASE-v0.26.0.md` | Phase 7（skills 协议出口 + eval 护栏） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -232,6 +238,8 @@
 | `changes/CL-030.md` / `CL-031.md` / `CL-032.md` | Phase 7（backlog 清理：删除语义 / 焦点读取 / 上传扫描） | ✅ |
 | `changes/CL-033.md` | Phase 7（索引自检自动化） | ✅ |
 | `changes/CL-034.md` | Phase 7（全面 review + 六类文档 + skills 全覆盖） | ✅ |
+| `changes/CL-035.md` | Phase 7（skills 以 prompts/resources 暴露） | ✅ |
+| `changes/CL-036.md` | Phase 7（eval 内容护栏） | ✅ |
 
 ## 索引自检（每次提交前）
 

@@ -388,6 +388,27 @@ try {
     whitelist.code,
   );
 
+  // ---------- CL-036：eval 内容护栏 ----------
+  // eval 本身是 L3，但 L3 只保证"人点了同意"，不保证他看清脚本要干什么
+  const evalDenied = await (async () => {
+    try {
+      await handlerOf('browser.cdp.eval')({ expression: 'document.cookie' }, ctx('L3'));
+      return 'NOT_BLOCKED';
+    } catch (e) {
+      return e.toolError?.code ?? e.code ?? 'UNKNOWN';
+    }
+  })();
+  check('BF-31', 'eval 命中 cookie 被内容护栏拦下', evalDenied === 'POLICY_DENIED', evalDenied);
+
+  let evalOk = '';
+  try {
+    const out = await handlerOf('browser.cdp.eval')({ expression: 'document.title' }, ctx('L3'));
+    evalOk = typeof out.data === 'string' ? `title=${out.data.slice(0, 24)}` : JSON.stringify(out.data).slice(0, 40);
+  } catch (e) {
+    evalOk = `${e.toolError?.code ?? e.code}: ${String(e.message).slice(0, 60)}`;
+  }
+  check('BF-32', 'eval 普通抓取（读标题）放行', evalOk.startsWith('title='), evalOk);
+
   // ---------- CL-028：下到登录页要能看出来 ----------
   // /fake.txt 用 attachment 头把一段 HTML 当文件发下去 —— 这正是"要登录的下载链接"
   // 在浏览器里的表现：下载完成、有文件名、内容是登录页

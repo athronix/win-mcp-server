@@ -8,6 +8,8 @@ import {
   ToolGate,
   createBridgeClassifier,
   createWinMcpServer,
+  lastSkillSurface,
+  resolveSkillsRoot,
   mergePolicy,
   startHttp,
   startStdio,
@@ -79,19 +81,31 @@ export async function runServer(options: ServerRuntimeOptions): Promise<void> {
     ...(classifier !== undefined ? { classify: classifier } : {}),
   });
 
+  // skills 暴露（CL-035）：找不到 skills 目录就只挂能力清单，不影响 tools
+  const skillsRoot = resolveSkillsRoot();
   const server = createWinMcpServer({
     name: options.name,
     version: options.version,
     instructions: options.instructions,
     registry,
     gate,
+    // server 名形如 win-mcp-system，skills 目录是 skills/win-system → 取最后一段
+    skills: { root: skillsRoot, server: options.name.split('-').pop() ?? options.name },
     ...(options.policyControl !== undefined ? { policyControl: options.policyControl } : {}),
   });
+  const surface = lastSkillSurface();
+  log(
+    options.name,
+    `skills 暴露：${String(surface.resources.length)} 个 resource / ${String(surface.prompts.length)} 个 prompt` +
+      (skillsRoot === null ? '（未找到 skills 目录，只挂能力清单）' : ''),
+  );
 
   const health = (): Record<string, unknown> => ({
     name: options.name,
     version: options.version,
     capabilities: registry.size,
+    resources: lastSkillSurface().resources.length,
+    prompts: lastSkillSurface().prompts.length,
     pendingApprovals: store.size,
     chainValid: audit.verify().valid,
     auditEntries: audit.entries().length,

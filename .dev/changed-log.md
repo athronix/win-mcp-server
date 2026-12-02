@@ -2,6 +2,20 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-035 / CL-036 skills 协议出口 + eval 内容护栏（v0.26.0）
+
+| CL | 内容 | 关键点 |
+|---|---|---|
+| CL-035 | IP-1（P0）skills 以 MCP prompts/resources 暴露 | 同一份 SKILL.md 出三形态：`win-mcp://skills/<server>`（全文）、`win-mcp://capabilities`（清单 JSON）、`<server>-sop-<n>`（SOP 小节→prompt）。prompt 内容从手册现算，不手写 |
+| CL-036 | IP-4 eval 内容护栏 | 7 类敏感 API（cookie/storage/network/dynamic-code/dynamic-import/credentials/form-dump）命中即 POLICY_DENIED，需 allowSensitive；返回值 >8KB 截断；不误伤 document.title 与变量名 |
+
+| 项 | 结果 |
+|---|---|
+| 测试 | 405 → **424**（33 文件）；skills-surface 11 + eval-guard 8 |
+| 冒烟 | browser-fs 30→**32**；新增 smoke:skills **8/8** |
+| 纠正 | review 说 eval 是 L2 —— **误判**，实际早已 L3；真缺口是内容校验 |
+| 新 bug | `slice(0, options.maxScan)` 在 undefined 时等于扫全文（E-07 抓出） |
+
 ## CL-034 全面 Review：六类文档齐备 + skills 全覆盖（v0.25.0）
 
 | 项 | 内容 |

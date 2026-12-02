@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { registerSkillSurface, type SkillSurfaceResult } from './skills.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -117,6 +118,15 @@ export interface WinMcpServerOptions {
   registry: CapabilityRegistry;
   gate: ToolGate;
   policyControl?: PolicyControlProvider;
+  /** skills 暴露（CL-035）：给了就把 SKILL.md 挂成 resource/prompt */
+  skills?: { root: string | null; server: string };
+}
+
+/** 最近一次注册的 skills 暴露面（HTTP /health 与冒烟会读它） */
+let lastSurface: SkillSurfaceResult = { resources: [], prompts: [] };
+
+export function lastSkillSurface(): SkillSurfaceResult {
+  return lastSurface;
 }
 
 export function createWinMcpServer(opts: WinMcpServerOptions): McpServer {
@@ -129,6 +139,14 @@ export function createWinMcpServer(opts: WinMcpServerOptions): McpServer {
     { instructions: opts.instructions },
   );
   registerCapabilityTools(server, opts.registry.list(), opts.gate, opts.policyControl);
+  if (opts.skills !== undefined) {
+    const surface: SkillSurfaceResult = registerSkillSurface(server, {
+      skillsRoot: opts.skills.root,
+      server: opts.skills.server,
+      specs: opts.registry.list(),
+    });
+    lastSurface = surface;
+  }
   return server;
 }
 

@@ -12,6 +12,10 @@ import {
   normalize,
 } from './fs.js';
 import { CdpRuntime } from './runtime.js';
+import { describeEvalRejection, inspectEvalScript } from './eval-guard.js';
+
+/** eval 返回值上限：再大客户端也消化不了，且容易把凭据整段带出来 */
+const MAX_EVAL_RESPONSE = 8192;
 
 function str(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
@@ -691,16 +695,40 @@ export function browserCapabilities(bridge: PowerShellBridge): CapabilitySpec[] 
       name: '执行页面脚本',
       description:
         '在页面上下文执行任意 JS 并取回返回值（L3 强制人工审批）。这是最高危的浏览器能力：' +
-        '脚本能读 cookie、发请求、改页面。仅供确有需要的场景，优先用 action 类能力。',
+        '脚本能读 cookie、发请求、改页面。仅供确有需要的场景，优先用 action 类能力。' +
+        '**内容护栏**：命中敏感 API（cookie / localStorage / fetch / XHR / eval / import() / 剪贴板 / 批量读表单）' +
+        '会被拒绝，需要显式 `allowSensitive: true` —— L3 只保证"人点了同意"，不保证他看清了脚本要干什么。' +
+        '返回值超过 8KB 会截断并标 `truncated`。',
       risk: 'L3',
       destructive: true,
       timeoutMs: 40_000,
       inputSchema: {
         expression: z.string().min(1).describe('要执行的 JS 表达式（返回值需可序列化）'),
+        allowSensitive: z
+          .boolean()
+          .optional()
+          .describe('允许脚本使用 cookie/storage/网络等敏感 API；默认 false'),
       },
       async handler(params) {
+        const expression = str(params.expression);
+        const verdict = inspectEvalScript(expression, { allowSensitive: params.allowSensitive === true });
+        if (!verdict.ok) {
+          throw new ToolFailure('POLICY_DENIED', describeEvalRejection(verdict), { labels: verdict.labels });
+        }
         const page = await guard(cdp.ensure());
-        return { data: await guard(page.evaluate<unknown>(str(params.expression))) };
+        const raw = await guard(page.evaluate<unknown>(expression));
+        const serialized = JSON.stringify(raw ?? null) ?? 'null';
+        if (serialized.length > MAX_EVAL_RESPONSE) {
+          return {
+            data: {
+              truncated: true,
+              size: serialized.length,
+              preview: `${serialized.slice(0, MAX_EVAL_RESPONSE)}…`,
+              note: '返回值过大已截断；需要完整数据请让脚本自己过滤后再返回',
+            },
+          };
+        }
+        return { data: raw };
       },
     },
   ];

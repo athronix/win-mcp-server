@@ -2,8 +2,9 @@
 
 Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件。
 
-**当前版本 v0.22.0：6 个业务 server 全部落地，共 72 项能力；底座 `@win-mcp/core` 提供分级 / 审批 / 审计 / 门控。**
-本版为文档规范化版本（运行时代码与 v0.21.0 一致），发版说明见 `docs/05-delivery/RELEASE-v0.22.0.md`。
+**当前版本 v0.26.0：6 个业务 server 全部落地，共 73 项能力；skills 已可通过 MCP resources / prompts 被 Agent 发现。**
+本版做掉 IP-1（`win-mcp://skills/<server>` 手册 + `win-mcp://capabilities` 清单 + `<server>-sop-<n>` 流程模板）
+与 IP-4（eval 内容护栏），发版说明见 `docs/05-delivery/RELEASE-v0.26.0.md`。
 
 ## 设计目标
 
@@ -23,7 +24,7 @@ Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP ser
 npm install
 npm run build
 
-npm test                  # 405 条单元/集成测试（含真机 AST）
+npm test                  # 424 条单元/集成测试（含真机 AST）
 npm run verify:index      # 索引自检：版本一致 / 文件覆盖 / 测试条数 / 文档登记（10 项）
 npm run verify:skills     # skills 自检：能力全覆盖 / 引用存在 / 分域完整 / 与 FUNCTION-SPEC 一致
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
@@ -31,7 +32,8 @@ npm run smoke:bridge      # 6 项 pwsh 桥 + AST
 npm run smoke:desktop     # 18 项 UIA 语义树 / ref / 门控 / watch / batch
 npm run smoke:cdp         # 20 项 CDP（headless，不联网）
 npm run smoke:oopif       # 14 项跨站 iframe（headless，本地双栈 server）
-npm run smoke:browser-fs  # 30 项嵌套 OOPIF + 上传内容校验 + 下载识别（headless）
+npm run smoke:browser-fs  # 32 项嵌套 OOPIF + 上传校验 + 下载识别 + eval 护栏（headless）
+npm run smoke:skills      # 8 项 resources/prompts 走真实协议（headless）
 npm run smoke:uia-events  # 12 项 UIA 原生事件（真机，自己起关 notepad）
 npm run smoke:plan        # 16 项 winget 计划 + 注册表备份回滚
 npm run smoke:tune        # 12 项资源调优快照与回滚
@@ -143,6 +145,8 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-032 | 上传内容扫描（RTLO 伪装 / 压缩包内可执行 / 文档宏） | ✅ |
 | CL-033 | 索引自检自动化（6 类 10 项门禁，进 `check`） | ✅ |
 | CL-034 | 全面 review：六类文档 + skills 73/73 + verify:skills 门禁 | ✅ |
+| CL-035 | skills 以 MCP prompts/resources 暴露（IP-1，P0） | ✅ |
+| CL-036 | eval 内容护栏：7 类敏感 API + 返回截断（IP-4） | ✅ |
 
 ## 文档
 

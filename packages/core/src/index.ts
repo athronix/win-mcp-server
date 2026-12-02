@@ -47,5 +47,6 @@ export * from './guard/ledger.js';
 export * from './taskmgr/semaphore.js';
 
 export * from './transport/gateway.js';
+export * from './transport/skills.js';
 
 export * from './util/ids.js';
