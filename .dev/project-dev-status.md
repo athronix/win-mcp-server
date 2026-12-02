@@ -1,6 +1,6 @@
 # 项目开发状态
 
-> 版本：v0.26.0 · 更新：2026-12-02 · 当前 CL：无（CL-035/036 已完成，P0 清零）
+> 版本：v0.27.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
 
 ## 总体进度
 
@@ -10,7 +10,7 @@
 | Phase 2 设计 | ✅ | core / bridge 技术方案、两份测试方案 |
 | Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（73 项能力） |
 | Phase 4 验证 | ✅ | **405 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
-| Phase 5 迭代 | ✅ | CL-001..CL-036 共 36 个变更，问题均在 CL 内闭环 |
+| Phase 5 迭代 | ✅ | CL-001..CL-038 共 38 个变更，问题均在 CL 内闭环 |
 | Phase 6 配套 | ✅ | 部署/用户指南 + 6 个 Skill + 客户端接入包 |
 | Phase 7 交付 | ✅ | 6 索引同步 + 原子提交 + 版本级发版说明 |
 
@@ -50,18 +50,21 @@
 | M29 | 索引自检自动化（CL-033，6 类 10 项进 check） | ✅ |
 | M30 | 全面 review + 六类文档 + skills 73/73（CL-034） | ✅ |
 | M31 | skills 协议出口（resources/prompts）+ eval 护栏（CL-035/036） | ✅ |
+| M32 | 能力层契约冒烟 + 桥分道（CL-037/038） | ✅ |
 
 ## 质量基线（当前）
 
 | 指标 | 值 | 门禁命令 |
 |---|---|---|
-| 单元/集成测试 | **424 passed / 33 files / 0 skip** | `npm test` |
+| 单元/集成测试 | **430 passed / 34 files / 0 skip** | `npm test` |
 | 底座冒烟 | 12/12 | `npm run smoke` |
 | 桥冒烟 | 6/6 | `npm run smoke:bridge` |
 | CDP 冒烟 | 20/20 | `npm run smoke:cdp` |
 | OOPIF 冒烟 | 14/14 | `npm run smoke:oopif` |
 | 浏览器文件冒烟 | 32/32 | `npm run smoke:browser-fs` |
 | skills 协议冒烟 | 8/8 | `npm run smoke:skills` |
+| 能力层契约冒烟 | 9/9（73 元数据 + 23 调用） | `npm run smoke:api` |
+| 桥分道冒烟 | 6/6（真机） | `npm run smoke:lanes` |
 | 真机 GUI 冒烟 | desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 | `npm run check:gui` |
 | 类型检查 | 0 error（strict + noUncheckedIndexedAccess） | `npm run typecheck` |
 | 关键 API 文档一致性 | 45/45 | `npm run verify:docs` |
@@ -77,10 +80,10 @@
 | 项 | 内容 | 优先级 | 类型 |
 |---|---|---|---|
 | ~~IP-1~~ | skills 以 MCP prompts/resources 暴露 —— **已完成（CL-035）** | — | 功能缺口 |
-| IP-2 | 能力层冒烟补齐（14 项只测了内部实现，未测 schema/effectState） | P1 | 测试债 |
+| ~~IP-2~~ | 能力层契约冒烟 —— **已完成（CL-037）** | — | 测试债 |
 | ~~IP-4~~ | eval 内容护栏 —— **已完成（CL-036）**；提级部分为 review 误判（早前已 L3） | — | 安全 |
 | IP-5 | CI（`.github/workflows`，GUI 用例标"仅本地"） | P1 | 工程债 |
-| IP-3 | PS 桥并发隔离（单 runspace 会互相阻塞） | P1 | 性能/架构 |
+| ~~IP-3~~ | 桥分道（按函数名路由 + 懒启动）—— **已完成（CL-038）** | — | 性能/架构 |
 | IP-6 | 错误码细分（`INVALID_PARAMS` 承载 4 类语义） | P2 | 工程债 |
 | IP-7 | 审计落盘（默认关，需合规说明） | P2 | 工程债 |
 | IP-8 | `verify:index` 的 I3 改按路径匹配（basename 会互相掩盖） | P2 | 工程债 |

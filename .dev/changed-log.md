@@ -2,6 +2,20 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-037 / CL-038 能力层契约冒烟 + 桥分道（v0.27.0）
+
+| CL | 内容 | 关键点 |
+|---|---|---|
+| CL-037 | IP-2 能力层契约冒烟 | 73 项元数据（三段式/risk/L2-L3 必 destructive/desc/handler/schema/唯一）+ 23 个 L0 真调（成功必有 data，失败码须在白名单）；L2/L3 不真调 |
+| CL-038 | IP-3 桥分道 | `BridgeLaneRouter`：按函数名路由，UIA/输入走 uia 道、窗口/截图/剪贴板留主道；懒启动；不做队列（顺序不可预测难排障）；仅 desktop 启用 |
+
+| 项 | 结果 |
+|---|---|
+| 测试 | 424 → **430**（34 文件）；lane-router 6 条 |
+| 冒烟 | 新增 smoke:api 9/9（进 check）、smoke:lanes 6/6（真机，不进 check） |
+| 附带修正 | 6 个 bin.ts 的 VERSION 长期不一致（0.4~0.17），统一到 0.27.0 并写进发版流程 |
+| 回归 | smoke-desktop 18/18（分道未破坏 desktop 既有链路） |
+
 ## CL-035 / CL-036 skills 协议出口 + eval 内容护栏（v0.26.0）
 
 | CL | 内容 | 关键点 |

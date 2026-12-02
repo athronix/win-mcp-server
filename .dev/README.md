@@ -11,7 +11,7 @@
 | 定位 | Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件 |
 | 形态 | 6 个对外 MCP server（`win-system/shell/apps/resource/desktop/browser`）+ 1 个共享底座 `@win-mcp/core` |
 | 能力总数 | 73 项（13 / 4 / 8 / 9 / 18 / 21） |
-| 当前版本 | **v0.26.0**（skills 协议出口 + eval 内容护栏） |
+| 当前版本 | **v0.27.0**（能力层契约冒烟 + 桥分道） |
 | 仓库 | `D:/Users/towyq/Documents/Projects/win-mcp-servers` |
 | 上游设计 | `deep-research/win-mcp-skill-plugin/win-mcp-skill-16-proj-review.md` 第 3 章 |
 | 技术栈 | TypeScript 5 + Node 22 + `@modelcontextprotocol/sdk` + zod + vitest + PowerShell 7 |
@@ -38,6 +38,7 @@ Phase 1 调研 → Phase 2 设计（需求/技术方案/测试方案）→ Phase
    - `.dev/changed-log.md`（从 changing-log 迁移）
    - `.dev/changing-log.md`（清空 + 更新"仍待补"）
 4. 一次原子提交：`feat(CL-XXX): <改动> (vX.Y.Z)`，随后 `git tag -a vX.Y.Z`
+   - 版本号要改 **3 个 package.json + 6 个 packages/servers/src/*/bin.ts 的 VERSION**（6 个 server 版本号必须一致，否则客户端看到的版本对不上）
 5. 推双远端：`origin`（GitHub）+ `gitee`
 
 > 提交形态：CL-025 起统一为**单提交**（实现 + 文档 + 索引）。更早的 CL-004~024 是
@@ -49,7 +50,7 @@ Phase 1 调研 → Phase 2 设计（需求/技术方案/测试方案）→ Phase
 npm install                  # 安装 workspace 依赖
 npm run build                # tsc 构建（core + servers）
 npm run typecheck            # 严格类型检查（0 error 是门禁）
-npm test                     # 424 条单元/集成测试
+npm test                     # 430 条单元/集成测试
 
 # headless 冒烟（任何时刻可跑，结果稳定）
 npm run smoke                # 12 项：分级/审批/审计/HTTP health
@@ -58,6 +59,8 @@ npm run smoke:cdp            # 20 项：CDP 导航/快照/act/tabs
 npm run smoke:oopif          # 14 项：跨站 iframe + 遮挡
 npm run smoke:browser-fs     # 32 项：嵌套 OOPIF + 上传校验 + 下载识别 + eval 护栏
 npm run smoke:skills         # 8 项：resources/prompts 走真实协议
+npm run smoke:api            # 9 项：73 能力元数据 + 23 个 L0 调用契约
+npm run smoke:lanes          # 6 项：桥分道（真机）
 
 # 真机 GUI 冒烟（会移动鼠标，需相对干净的桌面）
 npm run smoke:desktop        # 18 项：UIA 语义树/ref/门控/watch/batch
@@ -85,7 +88,7 @@ npm run check:gui            # 发布前人工复核：全部 GUI 冒烟
 | `packages/core/ps` | PowerShell 侧：桥主循环、模块、同意框、指示器、UIA 事件/录制代理 |
 | `packages/servers/src/<server>` | 6 个业务 server 的能力层 + bin 入口 |
 | `packages/servers/src/shared` | `guard` / `toToolError` / 桥调用封装 |
-| `packages/*/tests` | 单元 + 集成（共 33 文件 424 条） |
+| `packages/*/tests` | 单元 + 集成（共 34 文件 430 条） |
 | `scripts` | 11 个冒烟脚本 + 4 个靶子/工具脚本 |
 | `skills/<server>` | 6 个场景手册（能力速查 + SOP + 不要做） |
 | `examples` | 演示 server + 客户端接入配置 |

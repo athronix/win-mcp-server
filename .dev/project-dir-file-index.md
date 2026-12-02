@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.26.0
+> 最后更新：2026-12-02 · 版本 v0.27.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -65,6 +65,7 @@
 | `bridge/protocol.ts` | NDJSON 请求编码、响应容错解析 | CL-002 |
 | `bridge/bridge.ts` | `PowerShellBridge`（spawn / 分帧 / 超时 / 重启 / 回退） | CL-002 |
 | `bridge/ast.ts` | `parseWithBridge` / `analyzeCommandWithBridge` / `createBridgeClassifier` | CL-002 |
+| `bridge/lane-router.ts` | 桥分道：按函数名路由到独立进程，慢道不阻塞主道（CL-038） |
 | `bridge/errors.ts` | `BridgeError` 与桥错误码映射（`bridgeErrorToCode`） | CL-002 |
 | `plan/store.ts` | planId 规范化指纹 + 一次性 + TTL + LRU（CL-013） | CL-013 |
 
@@ -99,7 +100,7 @@
 | `uia-event-agent.ps1` | STA + `Application.Run()` 事件代理；行协议 `READY｜` / `EVT｜` / `DONE｜` |
 | `uia-record-agent.ps1` | 低级钩子录制代理；只记坐标 + `WindowFromPoint`，语义由 Node 侧异步反查 |
 
-## `packages/core/tests/`（19 文件 / 253 条）
+## `packages/core/tests/`（20 文件 / 259 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -120,6 +121,7 @@
 | `desktop-indicator.test.ts` | 10 | 指示器生命周期（失败不影响门控） |
 | `plan.test.ts` | 14 | planId 指纹 / 一次性 / TTL / LRU |
 | `uia-events.test.ts` | 9 | 事件行协议 / property 快速路径 |
+| `lane-router.test.ts` | 6 | 桥分道路由 / 懒启动 / 并发不阻塞 / 桌面分道规则（CL-038） |
 | `skills-surface.test.ts` | 11 | SOP 解析 / 目录加载 / 能力清单 / 注册（CL-035） |
 | `recorder.test.ts` | 30 | 折叠聚合 / focus 插入 / 文本差分 / 删除段（delete） |
 
@@ -176,6 +178,8 @@
 | `smoke-tune.mjs` | 12 项资源调优快照与回滚（真机） |
 | `verify-doc-api.mjs` | 45 个关键 API 文档-代码一致性门禁 |
 | `verify-index.mjs` | 索引自检门禁：六索引齐全 / 版本一致 / 文件覆盖 / 引用存在 / 测试条数 / 文档登记（BL-4） |
+| `smoke-api.mjs` | 9 项：73 项元数据契约 + 23 个 L0 能力调用契约（CL-037） |
+| `smoke-lanes.mjs` | 6 项：桥分道真机验证（懒启动 / 路由正确 / 并发可用，CL-038） |
 | `smoke-skills.mjs` | 8 项：resources/list/read + prompts/list/get 走真实协议（CL-035） |
 | `verify-skills.mjs` | skills 一致性门禁：能力全覆盖 / 引用存在 / 分域完整 / FUNCTION-SPEC 与实现一致（CL-034） |
 | `click-target.ps1` | 冒烟靶子窗口（按钮 + 输入框 + 强制前台 + 可指定标题/位置） |
@@ -228,6 +232,7 @@
 | `05-delivery/RELEASE-v0.24.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `05-delivery/RELEASE-v0.25.0.md` | Phase 7（review & proposal 版） | ✅ |
 | `05-delivery/RELEASE-v0.26.0.md` | Phase 7（skills 协议出口 + eval 护栏） | ✅ |
+| `05-delivery/RELEASE-v0.27.0.md` | Phase 7（能力层冒烟 + 桥分道） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -240,6 +245,7 @@
 | `changes/CL-034.md` | Phase 7（全面 review + 六类文档 + skills 全覆盖） | ✅ |
 | `changes/CL-035.md` | Phase 7（skills 以 prompts/resources 暴露） | ✅ |
 | `changes/CL-036.md` | Phase 7（eval 内容护栏） | ✅ |
+| `changes/CL-037-038.md` | Phase 7（能力层契约冒烟 + 桥分道） | ✅ |
 
 ## 索引自检（每次提交前）
 

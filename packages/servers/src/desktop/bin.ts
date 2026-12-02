@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { runServer } from '../shared/runner.js';
+import { desktopLaneOf } from '@win-mcp/core';
 import { desktopCapabilities } from './capabilities.js';
 
-const VERSION = '0.17.0';
+const VERSION = '0.27.0';
 
 const INSTRUCTIONS = [
   'win-mcp-desktop：桌面操作（截图 / 窗口 / 剪贴板 / UIA 语义树 / 受控键鼠 / 桌面门控）。',
@@ -31,4 +32,6 @@ await runServer({
   version: VERSION,
   instructions: INSTRUCTIONS,
   buildCapabilities: ({ bridge }) => desktopCapabilities(bridge),
+  // CL-037：UIA / 输入注入走独立进程，慢调用不阻塞主道（窗口/截图/剪贴板）
+  lanes: { laneOf: desktopLaneOf },
 });

@@ -5,6 +5,7 @@ import {
   DEFAULT_POLICY,
   PolicyEngine,
   PowerShellBridge,
+  BridgeLaneRouter,
   ToolGate,
   createBridgeClassifier,
   createWinMcpServer,
@@ -19,6 +20,14 @@ import {
   type PolicyControlProvider,
 } from '@win-mcp/core';
 
+/** 能力构造只需要 call / status 这两个方法；桥与分道路由器都满足 */
+export interface BridgeLike {
+  call<T = unknown>(op: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }): Promise<T>;
+  start(): Promise<{ version: string; edition: string; elevated: boolean }>;
+  stop(): Promise<void>;
+  readonly status: { running: boolean; pending: number; restarts: number };
+}
+
 export interface ServerBuildContext {
   bridge: PowerShellBridge;
 }
@@ -31,6 +40,8 @@ export interface ServerRuntimeOptions {
   policy?: Partial<PolicyConfig>;
   /** 用真 PowerShell AST 做动态判级（shell 需要） */
   useBridgeClassifier?: boolean;
+  /** 桥分道（CL-037）：给了就按 laneOf 起多份 PowerShell，慢道不阻塞主道 */
+  lanes?: { laneOf: (op: string, params: Record<string, unknown>) => string };
   /** 自定义判级器（优先于 useBridgeClassifier） */
   buildClassifier?: (ctx: ServerBuildContext) => DynamicClassifier;
   policyControl?: PolicyControlProvider;
@@ -47,9 +58,21 @@ function log(scope: string, message: string): void {
  * - stdio（默认）或 WIN_MCP_HTTP_PORT 指定的 HTTP
  */
 export async function runServer(options: ServerRuntimeOptions): Promise<void> {
-  const bridge = new PowerShellBridge({
-    onDiagnostic: (line) => log(options.name, `[bridge] ${line}`),
-  });
+  const makeBridge = (): PowerShellBridge =>
+    new PowerShellBridge({
+      onDiagnostic: (line) => log(options.name, `[bridge] ${line}`),
+    });
+
+  // 分道模式（CL-037）：UIA 之类的慢调用走独立进程，不阻塞主道
+  const laneRouter =
+    options.lanes === undefined
+      ? undefined
+      : new BridgeLaneRouter({
+          factory: makeBridge,
+          laneOf: options.lanes.laneOf,
+          onDiagnostic: (lane, line) => log(options.name, `[bridge:${lane}] ${line}`),
+        });
+  const bridge: BridgeLike = laneRouter ?? makeBridge();
 
   let info;
   try {
@@ -59,19 +82,28 @@ export async function runServer(options: ServerRuntimeOptions): Promise<void> {
     process.exit(1);
   }
   log(options.name, `pwsh ${info.version} (${info.edition}, elevated=${info.elevated})`);
+  if (laneRouter !== undefined) {
+    log(options.name, `桥分道已启用（按需起进程，当前 ${String(laneRouter.lanes.length)} 条）`);
+  }
 
   const registry = new CapabilityRegistry();
-  registry.registerAll(options.buildCapabilities({ bridge }));
+  // 分道模式下 router 与桥同形（call/start/stop/status），能力层只用到这些
+  registry.registerAll(options.buildCapabilities({ bridge: bridge as PowerShellBridge }));
 
   const policy = new PolicyEngine(mergePolicy(DEFAULT_POLICY, options.policy));
   const store = new ApprovalStore({ ttlMs: policy.config.approvalTimeoutMs });
   const audit = new AuditChain({ ...(process.env.WIN_MCP_AUDIT_SECRET !== undefined ? { secret: process.env.WIN_MCP_AUDIT_SECRET } : {}) });
 
+  if (laneRouter !== undefined && (options.useBridgeClassifier === true || options.buildClassifier !== undefined)) {
+    log(options.name, '配置错误：分道模式（lanes）与桥判级不能同时启用');
+    process.exit(1);
+  }
+
   const classifier =
     options.buildClassifier !== undefined
-      ? options.buildClassifier({ bridge })
+      ? options.buildClassifier({ bridge: bridge as PowerShellBridge })
       : options.useBridgeClassifier === true
-        ? createBridgeClassifier(bridge)
+        ? createBridgeClassifier(bridge as PowerShellBridge)
         : undefined;
 
   const gate = new ToolGate({
@@ -109,7 +141,11 @@ export async function runServer(options: ServerRuntimeOptions): Promise<void> {
     pendingApprovals: store.size,
     chainValid: audit.verify().valid,
     auditEntries: audit.entries().length,
-    bridge: { running: bridge.status.running, restarts: bridge.status.restarts },
+    bridge: {
+      running: bridge.status.running,
+      restarts: bridge.status.restarts,
+      ...(laneRouter !== undefined ? { lanes: laneRouter.status.lanes } : {}),
+    },
     policy: { autoApprove: policy.config.autoApprove, maxRisk: policy.config.defaultMaxRisk },
   });
 

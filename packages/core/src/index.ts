@@ -27,6 +27,7 @@ export * from './plan/store.js';
 
 export * from './bridge/protocol.js';
 export * from './bridge/bridge.js';
+export * from './bridge/lane-router.js';
 export * from './bridge/ast.js';
 export * from './bridge/errors.js';
 

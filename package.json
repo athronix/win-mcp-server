@@ -1,6 +1,6 @@
 {
   "name": "win-mcp-servers",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "private": true,
   "type": "module",
   "description": "Windows 系统/软件/浏览器/桌面/资源/命令通道 MCP server 套件（6 server + 1 共享底座）",
@@ -20,7 +20,7 @@
     "verify:docs": "node scripts/verify-doc-api.mjs",
     "verify:index": "node scripts/verify-index.mjs",
     "verify:skills": "node scripts/verify-skills.mjs",
-    "check": "npm run typecheck && npm run verify:index && npm run verify:skills && npm test && npm run smoke && npm run smoke:bridge && npm run smoke:cdp && npm run smoke:oopif && npm run smoke:browser-fs && npm run smoke:skills",
+    "check": "npm run typecheck && npm run verify:index && npm run verify:skills && npm test && npm run smoke && npm run smoke:bridge && npm run smoke:cdp && npm run smoke:oopif && npm run smoke:browser-fs && npm run smoke:skills && npm run smoke:api",
     "smoke:desktop": "node scripts/smoke-desktop.mjs",
     "smoke:cdp": "node scripts/smoke-cdp.mjs",
     "smoke:plan": "node scripts/smoke-plan.mjs",
@@ -30,6 +30,8 @@
     "smoke:recorder": "node scripts/smoke-recorder.mjs",
     "smoke:browser-fs": "node scripts/smoke-browser-fs.mjs",
     "smoke:skills": "node scripts/smoke-skills.mjs",
+    "smoke:api": "node scripts/smoke-api.mjs",
+    "smoke:lanes": "node scripts/smoke-lanes.mjs",
     "check:gui": "npm run smoke:desktop && npm run smoke:uia-events && npm run smoke:recorder && npm run smoke:plan && npm run smoke:tune"
   },
   "devDependencies": {
