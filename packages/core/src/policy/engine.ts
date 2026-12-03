@@ -15,6 +15,7 @@ import {
   pathMatchesAny,
   type StringValue,
 } from './glob.js';
+import { normalizeRegistryPath } from './registry-path.js';
 
 export interface PolicyRequest {
   capabilityId: string;
@@ -176,7 +177,7 @@ export class PolicyEngine {
         : this.#cfg.registryReadAllowlist;
       const allowRes = allowList.map(globToRegex);
       for (const { value } of registryValues) {
-        if (!allowRes.some((re) => re.test(normalizePath(value)))) {
+        if (!allowRes.some((re) => re.test(normalizePath(normalizeRegistryPath(value))))) {
           return this.#deny(
             isWrite ? 'registryWriteAllowlist:miss' : 'registryReadAllowlist:miss',
             `注册表路径不在允许范围内：${value}`,

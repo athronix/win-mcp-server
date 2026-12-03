@@ -17,6 +17,7 @@ export * from './classify/command.js';
 export * from './policy/glob.js';
 export * from './policy/defaults.js';
 export * from './policy/engine.js';
+export * from './policy/registry-path.js';
 
 export * from './approval/hash.js';
 export * from './approval/store.js';

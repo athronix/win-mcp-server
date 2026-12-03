@@ -3,8 +3,8 @@
 Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件。
 
 **当前版本 v0.29.0：6 个业务 server 全部落地，共 73 项能力；skills 可经 MCP resources/prompts 发现，桌面调用走双道桥。**
-本版按 `mcp-builder` 规范自查：修复注册表路径静默失败（`HKLM\...` / `HKEY_LOCAL_MACHINE\...` 曾返回 `exists:false`），
-补上 Phase 4 评测（`evaluations/win-mcp-system.xml`，10 题只读），并产出 `MCP-COMPLIANCE.md` 逐条对照。
+本版做了**逐项验收**：73 个 tools + 18 个 prompts + 14 个 resources 全部走真实 MCP 协议（120 条断言），
+抓到并修掉 3 个"接缝"缺陷：客户端最小环境致 `startup.list` 崩溃、策略层未归一化注册表路径、错误码被折叠成 `INTERNAL`。
 发版说明见 `docs/05-delivery/RELEASE-v0.30.0.md`；当前质量基线见 `docs/03-verification/TEST-REPORT-v0.28.0.md`。
 
 ## 设计目标
@@ -36,6 +36,8 @@ npm run smoke:oopif       # 14 项跨站 iframe（headless，本地双栈 server
 npm run smoke:browser-fs  # 32 项嵌套 OOPIF + 上传校验 + 下载识别 + eval 护栏（headless）
 npm run smoke:skills      # 8 项 resources/prompts 走真实协议（headless）
 npm run smoke:api         # 11 项 73 能力元数据 + 23 个 L0 调用 + 注册表归一化（headless）
+npm run surface           # 能力面清点（tools / prompts / resources）
+npm run acceptance        # 逐项验收 120 断言（需真实桌面）
 npm run smoke:lanes       # 6 项 桥分道（真机）
 npm run smoke:uia-events  # 12 项 UIA 原生事件（真机，自己起关 notepad）
 npm run smoke:plan        # 16 项 winget 计划 + 注册表备份回滚
@@ -155,6 +157,7 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-040 | 错误码 26→31 + 审计落盘 + 两份深度手册（IP-6/7/10） | ✅ |
 | CL-041 | 六类文档回写 + INTERFACE-DEFINITION / DATA-MODEL / TEST-CASES（文档债清偿） | ✅ |
 | CL-042 | mcp-builder 规范自查：注册表归一化 + 10 题评测 + 合规对照 | ✅ |
+| CL-043 | 逐项验收 73 tools + 32 指引 + 3 个接缝缺陷修复 | ✅ |
 
 ## 文档
 

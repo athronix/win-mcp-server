@@ -7,7 +7,8 @@ import {
   type ApprovalBranch,
   type ToolEnvelope,
 } from '../contracts/envelope.js';
-import { isToolFailure, makeError, type ErrorCode } from '../contracts/errors.js';
+import { isToolFailure, makeError, type ErrorCode, type ToolError } from '../contracts/errors.js';
+import { remoteErrorToToolError } from '../bridge/errors.js';
 import { maxRisk, type RiskLevel } from '../contracts/risk.js';
 import type { AuditChain, AuditOutcome } from '../audit/chain.js';
 import type { PolicyEngine } from '../policy/engine.js';
@@ -388,18 +389,18 @@ export class ToolGate {
         outcome: 'failed',
         params: ctx.rest,
       });
-      const message = error instanceof Error ? error.message : String(error);
-      // 领域失败（ToolFailure）保留原始错误码；其余折叠为 INTERNAL/TIMEOUT
-      const code: ErrorCode = isToolFailure(error)
-        ? error.toolError.code
-        : error instanceof Error && error.name === 'TimeoutError'
-          ? 'TIMEOUT'
-          : 'INTERNAL';
+      // 领域失败（ToolFailure）原样保留；桥/传输层错误统一还原成领域码
+      // （PS 侧 throw "BASH_NOT_FOUND: ..." 以前在这里被折叠成 INTERNAL，调用方只能匹配文案）
+      const restored: ToolError = isToolFailure(error)
+        ? error.toolError
+        : error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+          ? makeError('TIMEOUT', error.message)
+          : remoteErrorToToolError(error);
       return {
         envelope: failureEnvelope({
           traceId: ctx.traceId,
           risk: ctx.risk,
-          error: isToolFailure(error) ? error.toolError : makeError(code, message),
+          error: restored,
         }),
         executed: false,
       };

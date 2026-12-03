@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.30.0
+> 最后更新：2026-12-02 · 版本 v0.31.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -46,6 +46,7 @@
 | `classify/command.ts` | `analyzeCommand()` 判级主流程 | FR-102 |
 | `policy/glob.ts` | glob / 路径抽取 / 命令识别 | FR-103 |
 | `policy/defaults.ts` | 默认红线 + `mergePolicy`（数组并集） | FR-103 |
+| `policy/registry-path.ts` | 注册表路径归一化（策略侧，与 PS 侧规则一致；CL-043） | CL-043 |
 | `policy/engine.ts` | `PolicyEngine.evaluate()`（7 步 + 3b/4b/4c） | FR-103 |
 | `approval/hash.ts` | `canonicalJson` + `hashParams` | FR-104 |
 | `approval/store.ts` | 审批表、TTL、一次性消费 | FR-104 |
@@ -181,6 +182,11 @@
 | `smoke-tune.mjs` | 12 项资源调优快照与回滚（真机） |
 | `verify-doc-api.mjs` | 45 个关键 API 文档-代码一致性门禁 |
 | `verify-index.mjs` | 索引自检门禁：六索引齐全 / 版本一致 / 文件覆盖 / 引用存在 / 测试条数 / 文档登记（BL-4） |
+| `list-surface.mjs` | 能力面清点：逐 server 列 tools/prompts/resources（验收清单阶段） | CL-043 |
+| `acceptance/system.mjs` | 验收：win-system 14 项（含审批前置与状态未变） | CL-043 |
+| `acceptance/shell-apps-resource.mjs` | 验收：shell/apps/resource 23 项 | CL-043 |
+| `acceptance/desktop-browser.mjs` | 验收：desktop/browser 39 项 | CL-043 |
+| `acceptance/guidance.mjs` | 验收：18 prompt + 14 resource（业务指引） | CL-043 |
 | `smoke-api.mjs` | 9 项：73 项元数据契约 + 23 个 L0 能力调用契约（CL-037） |
 | `smoke-lanes.mjs` | 6 项：桥分道真机验证（懒启动 / 路由正确 / 并发可用，CL-038） |
 | `smoke-skills.mjs` | 8 项：resources/list/read + prompts/list/get 走真实协议（CL-035） |
@@ -237,6 +243,7 @@
 | `03-verification/TEST-REPORT-v0.21.0.md` | Phase 4（v0.21.0 基线） | ✅ |
 | `03-verification/TEST-REPORT-v0.25.0.md` | Phase 4（**已被 v0.28.0 取代**，保留为历史） | ✅ |
 | `03-verification/TEST-REPORT-v0.28.0.md` | Phase 4（**当前基线**：439 测试 + 102 headless + 77 GUI） | ✅ |
+| `03-verification/ACCEPTANCE-REPORT-v0.31.0.md` | 逐项验收报告：73 tools + 18 prompts + 14 resources（120 断言）+ 3 个接缝缺陷 | ✅ |
 | `03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | Phase 4/5（10 条改进建议 IP-1..IP-10） | ✅ |
 | `05-delivery/RELEASE-v0.23.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `05-delivery/RELEASE-v0.24.0.md` | Phase 7（版本级发版说明） | ✅ |
@@ -246,6 +253,7 @@
 | `05-delivery/RELEASE-v0.28.0.md` | Phase 7（门禁 + 编号 + CI + 错误码 + 审计 + 手册） | ✅ |
 | `05-delivery/RELEASE-v0.29.0.md` | Phase 7（文档债清偿：六类回写） | ✅ |
 | `05-delivery/RELEASE-v0.30.0.md` | Phase 7（MCP 规范自查：注册表归一化 + 评测） | ✅ |
+| `05-delivery/RELEASE-v0.31.0.md` | Phase 7（逐项验收 + 接缝修复） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -263,6 +271,7 @@
 | `changes/CL-040.md` | Phase 7（错误码细分 + 审计落盘 + 深度手册） | ✅ |
 | `changes/CL-041.md` | Phase 7（六类文档回写 + DDD 缺项补齐，代码零改动） | ✅ |
 | `changes/CL-042.md` | Phase 7（mcp-builder 规范自查：注册表归一化 + 评测） | ✅ |
+| `changes/CL-043.md` | Phase 7（逐项验收 + 三个接缝缺陷修复） | ✅ |
 
 ## 索引自检（每次提交前）
 

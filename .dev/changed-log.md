@@ -2,6 +2,19 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-043 逐项验收 + 三个接缝缺陷修复（v0.31.0）
+
+| 项 | 内容 |
+|---|---|
+| 范围 | 73 tools + 18 prompts + 14 resources，**120 条断言全通过**（走真实 MCP 协议，非直调 handler） |
+| 缺陷1 (P0) | 客户端只继承白名单环境变量（无 COMPUTERNAME / ProgramData）→ info.get 的 hostname 空、startup.list 直接崩。修：ps-bridge 启动时用 .NET 补齐 |
+| 缺陷2 (P1) | 策略白名单要求带冒号， 被 POLICY_DENIED（CL-042 只修了 PS 侧）。修：policy/registry-path.ts |
+| 缺陷3 (P1) | gate 只认 ToolFailure，其余折叠成 INTERNAL → BASH_NOT_FOUND / NOT_FOUND / WINGET_NOT_FOUND 全丢。修：改 remoteErrorToToolError + withPrefixCode + 3 个新码 |
+| 观察 | 参数校验失败返回协议错误（无 envelope），是 SDK 行为，已在 FUNCTION-SPEC 标参数下限 |
+| 我的断言错了 6 次 | format c: 判 L2（不是 blocked）、winget 不可用、data: URL 被策略拒、url.open 是 L1 直接执行、bookmark 路径越界、planId min(8) |
+| 验证 | 验收 120/120；439 tests；冒烟 12·6·20·14·32·9·11；docs 45/45、index 10/10、skills 4/4 |
+| 新增入口 | npm run surface（清单）、npm run acceptance（四批） |
+
 ## CL-042 按 mcp-builder 规范自查（v0.30.0）
 
 | 项 | 内容 |

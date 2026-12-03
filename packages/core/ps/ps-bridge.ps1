@@ -93,6 +93,38 @@ $script:LoadedModules = @{}
 
 # NOTE: dot-sourcing must happen in the script scope (main loop), not inside a
 # function -- otherwise the module functions disappear when the function returns.
+
+# MCP clients start the server with a minimal environment (the SDK only inherits a
+# whitelist: APPDATA/LOCALAPPDATA/TEMP/USERNAME/PATH/SYSTEMROOT/...). COMPUTERNAME and
+# ProgramData are NOT in it, so $env:COMPUTERNAME came back empty and Get-StartupItems
+# blew up on Join-Path with a null Path. Fill them from .NET instead of assuming the
+# client passed them.
+function Sync-ProcessEnvironment {
+    $fallbacks = [ordered]@{
+        COMPUTERNAME        = [Environment]::MachineName
+        USERDOMAIN          = [Environment]::UserDomainName
+        ProgramData         = [Environment]::GetFolderPath('CommonApplicationData')
+        SystemDrive         = [Environment]::GetEnvironmentVariable('SystemDrive', 'Machine')
+        SystemRoot          = [Environment]::GetEnvironmentVariable('SystemRoot', 'Machine')
+        USERPROFILE         = [Environment]::GetFolderPath('UserProfile')
+        APPDATA             = [Environment]::GetFolderPath('ApplicationData')
+        LOCALAPPDATA        = [Environment]::GetFolderPath('LocalApplicationData')
+        ProgramFiles        = [Environment]::GetEnvironmentVariable('ProgramFiles', 'Machine')
+        CommonProgramFiles  = [Environment]::GetEnvironmentVariable('CommonProgramFiles', 'Machine')
+        TEMP                = [System.IO.Path]::GetTempPath().TrimEnd('\')
+    }
+    foreach ($key in $fallbacks.Keys) {
+        if ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($key, 'Process'))) {
+            $value = [string]$fallbacks[$key]
+            if (-not [string]::IsNullOrEmpty($value)) {
+                [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+            }
+        }
+    }
+}
+
+Sync-ProcessEnvironment
+
 function Resolve-CapabilityModulePath {
     param([string]$Name)
     if (-not $script:ModuleWhitelist.ContainsKey($Name)) { throw "UNKNOWN_MODULE: $Name" }

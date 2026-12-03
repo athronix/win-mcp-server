@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.30.0 · 最后更新：2026-12-02
+> 文档版本：v0.31.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -26,10 +26,10 @@
 | `docs/02-design/ARCHITECTURE-overview.md` | 整体架构：分层图、进程/线程模型、一次调用 11 步、三层安全、状态归属、扩展点 | v0.25.0 | ✅ |
 | `docs/02-design/DESIGN-modules.md` | 模块实现：13 core 模块 + 6 server + 12 PS 文件（职责/实现要点/陷阱） | v0.25.0 | ✅ |
 | `docs/02-design/TEST-PLAN-v0.25.0.md` | 当前测试方案：6 层策略、编号域（CL-039 重写）、73 能力覆盖矩阵、通过标准 | v0.25.0 | ✅ |
-| `docs/02-design/MCP-COMPLIANCE.md` | MCP 规范性对照：15 条规范的符合/不采纳判定、注册表缺陷复盘、评测设计 | v0.30.0 | ✅ |
-| `docs/02-design/INTERFACE-DEFINITION.md` | 接口定义：MCP 三面、envelope、10 个族契约、审批/门控状态机、句柄协议、31 码分组 | v0.30.0 | ✅ |
-| `docs/02-design/DATA-MODEL.md` | 数据模型：7 类内存实体（字段/键/TTL/并发）、审计 NDJSON、脱敏规则 | v0.30.0 | ✅ |
-| `docs/02-design/TEST-CASES.md` | 用例清单：439 条逐条（8 域分组，脚本生成） | v0.30.0 | ✅ |
+| `docs/02-design/MCP-COMPLIANCE.md` | MCP 规范性对照：15 条规范的符合/不采纳判定、注册表缺陷复盘、评测设计 | v0.31.0 | ✅ |
+| `docs/02-design/INTERFACE-DEFINITION.md` | 接口定义：MCP 三面、envelope、10 个族契约、审批/门控状态机、句柄协议、31 码分组 | v0.31.0 | ✅ |
+| `docs/02-design/DATA-MODEL.md` | 数据模型：7 类内存实体（字段/键/TTL/并发）、审计 NDJSON、脱敏规则 | v0.31.0 | ✅ |
+| `docs/02-design/TEST-CASES.md` | 用例清单：439 条逐条（8 域分组，脚本生成） | v0.31.0 | ✅ |
 
 ## Phase 3 实现
 
@@ -38,7 +38,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-042.md` | 35 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-043.md` | 36 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -48,6 +48,8 @@
 | `docs/03-verification/TEST-REPORT-cl002.md` | 139 测试 + 6 桥冒烟、bridge 覆盖率 84.4%、4 个缺陷、与 fallback 对比 | v0.2.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-v0.21.0.md` | v0.21.0 基线：393 测试、5+5 冒烟、12 项历史缺陷 | v0.21.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-v0.25.0.md` | **当前基线**：405 测试 + 5+5 冒烟（564 断言）、73 能力覆盖矩阵、14 项 B 档明细 | v0.25.0 | ✅ |
+| `docs/03-verification/TEST-REPORT-v0.28.0.md` | **当前基线**：439 测试 / 102 headless / 77 GUI + 门禁拦截记录 | v0.28.0 | ✅ |
+| `docs/03-verification/ACCEPTANCE-REPORT-v0.31.0.md` | 逐项验收：73 tools + 18 prompts + 14 resources（120 断言）+ 3 个接缝缺陷与修复 | v0.31.0 | ✅ |
 | `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | 10 条改进建议（**全部已完成**，顶部有实施状态表；正文保留原始分析与方案） | v0.25.0 | ✅ |
 
 ## Phase 5 迭代
@@ -57,7 +59,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 35 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 36 份 |
 
 ## Phase 6 配套
 
@@ -83,6 +85,7 @@
 | `docs/05-delivery/RELEASE-v0.28.0.md` | 发版说明：IP-5~10（门禁/编号/CI/错误码/审计/手册） | ✅ |
 | `docs/05-delivery/RELEASE-v0.29.0.md` | 发版说明：文档债清偿（六类回写 + DDD 缺项） | ✅ |
 | `docs/05-delivery/RELEASE-v0.30.0.md` | 发版说明：MCP 规范自查（注册表修复 + 评测） | ✅ |
+| `docs/05-delivery/RELEASE-v0.31.0.md` | 发版说明：逐项验收 + 接缝修复 | ✅ |
 
 ### CL 级
 
@@ -121,6 +124,7 @@
 | `docs/changes/CL-037-038.md` | 能力层契约冒烟（73 元数据 + 23 调用）+ 桥分道（lane 懒启动） | ✅ |
 | `docs/changes/CL-039.md` | 门禁 I3 精确化（同名要求路径）+ 430 条用例编号统一 + CI | ✅ |
 | `docs/changes/CL-040.md` | 错误码 26→31（`FS_*`）+ 审计落盘（默认关）+ 两份深度手册 | ✅ |
+| `docs/changes/CL-043.md` | 逐项验收 + 修复：客户端最小环境 / 策略路径归一化 / 错误码折叠 | ✅ |
 | `docs/changes/CL-042.md` | mcp-builder 规范自查：注册表路径归一化（静默 exists:false 缺陷）+ 10 题评测 | ✅ |
 | `docs/changes/CL-041.md` | 六类文档回写（11 处过时表述）+ DDD 缺项补齐（接口/数据模型/用例清单） | ✅ |
 

@@ -25,9 +25,9 @@ export function remoteErrorToToolError(error: unknown, fallback: ErrorCode = 'IN
         const message = typeof detail.message === 'string' ? detail.message : error.message;
         return makeError(code as ErrorCode, stripCodePrefix(message));
       }
-      return makeError(fallback, stripCodePrefix(error.message), { remoteCode: code });
+      return withPrefixCode(error.message, fallback, { remoteCode: code });
     }
-    return makeError(fallback, error.message);
+    return withPrefixCode(error.message, fallback);
   }
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: unknown } | null)?.code;
@@ -41,9 +41,24 @@ export function remoteErrorToToolError(error: unknown, fallback: ErrorCode = 'IN
       return makeError('PROVIDER_UNAVAILABLE', message, { transportCode: code });
     }
   }
-  return makeError(fallback, message);
+  return withPrefixCode(message, fallback);
 }
 
+/**
+ * PS 侧 `throw "BASH_NOT_FOUND: git-bash not detected"` 时，桥把它包成
+ * `{ code: "BRIDGE_ERROR", message: "<原样 message>" }` —— 真正的码在 message 前缀里。
+ * 不救回来的话，调用方只能拿到 INTERNAL，无法按码分支（CL-043 逐项验收发现）。
+ */
+function withPrefixCode(message: string, fallback: ErrorCode, details?: Record<string, unknown>): ToolError {
+  const matched = /^([A-Z][A-Z0-9_]{2,40}):\s*([\s\S]*)$/.exec(message);
+  if (matched !== null) {
+    const code = matched[1] ?? "";
+    if ((ERROR_CODES as readonly string[]).includes(code)) {
+      return makeError(code as ErrorCode, matched[2] ?? message, details);
+    }
+  }
+  return makeError(fallback, message, details);
+}
 /** "STALE_REF: 元素已消失" → "元素已消失"（错误码已单独携带，不再重复前缀） */
 export function stripCodePrefix(message: string): string {
   return message.replace(/^[A-Z][A-Z0-9_]{3,40}:\s*/, '');

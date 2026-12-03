@@ -1,6 +1,6 @@
 # 项目开发状态
 
-> 版本：v0.30.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
+> 版本：v0.31.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
 
 ## 总体进度
 
@@ -10,7 +10,7 @@
 | Phase 2 设计 | ✅ | core / bridge 技术方案、两份测试方案 |
 | Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（73 项能力） |
 | Phase 4 验证 | ✅ | **405 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
-| Phase 5 迭代 | ✅ | CL-001..CL-042 共 42 个变更，问题均在 CL 内闭环 |
+| Phase 5 迭代 | ✅ | CL-001..CL-043 共 43 个变更，问题均在 CL 内闭环 |
 | Phase 6 配套 | ✅ | 部署/用户指南 + 6 个 Skill + 客户端接入包 |
 | Phase 7 交付 | ✅ | 6 索引同步 + 原子提交 + 版本级发版说明 |
 
@@ -55,6 +55,7 @@
 | M34 | 错误码细分 + 审计落盘 + 深度手册（CL-040） | ✅ |
 | M35 | 六类文档回写 + DDD 缺项补齐（CL-041） | ✅ |
 | M36 | mcp-builder 规范自查 + 注册表归一化 + 评测（CL-042） | ✅ |
+| M37 | 逐项验收 73 tools + 32 指引 + 3 个接缝缺陷修复（CL-043） | ✅ |
 
 ## 质量基线（当前）
 
@@ -74,6 +75,7 @@
 | 关键 API 文档一致性 | 45/45 | `npm run verify:docs` |
 | 索引自检 | 10/10 | `npm run verify:index` |
 | skills 一致性 | 4/4（73 项全覆盖） | `npm run verify:skills` |
+| 逐项验收 | 120/120（73 tools + 18 prompts + 14 resources） | `npm run acceptance` |
 | 核心模块覆盖率 | classify 93.5% · policy 96.9% · approval 92.2% · audit 96.8% · bridge 84.4% · guard 92.0% · taskmgr 100% | `npx vitest run --coverage` |
 
 > headless 门禁（`npm run check`）= typecheck + 测试 + 5 类 headless 冒烟，任何时刻可跑、结果稳定。
