@@ -2,6 +2,18 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-042 按 mcp-builder 规范自查（v0.30.0）
+
+| 项 | 内容 |
+|---|---|
+| 发现（P1） | registry.read 只认带冒号的 provider 形式；Agent 自然写的 HKLM\... / HKEY_LOCAL_MACHINE\... **静默返回 exists:false** → Agent 会误判"键不存在" |
+| 修复 | ConvertTo-RegistryProviderPath 归一化四种根名；失败区分 KEY_NOT_FOUND / VALUE_NOT_FOUND；描述与参数说明更新 |
+| 缺口 | Phase 4 评测完全缺失 → 新增 evaluations/win-mcp-system.xml（10 题只读、答案实测、避开会变的量） |
+| 对照 | docs/02-design/MCP-COMPLIANCE.md：15 条规范 → 12 符合 / 3 有意不采纳（outputSchema、Markdown 返回、description 精简） |
+| 顺带修 | SKILL.md 说 system.backup.restore 是 L3，实际 L2 + destructive |
+| 踩坑 | 归一化正则少一层转义；第一版漏了"长名+冒号"，被 API-registry 的四写法断言当场抓出 |
+| 验证 | smoke:api 9→11；439 tests；docs 45/45、index 10/10、skills 4/4；annotations 52/52 |
+
 ## CL-041 六类文档回写 + DDD 缺项补齐（v0.29.0）
 
 | 项 | 内容 |

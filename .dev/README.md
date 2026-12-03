@@ -11,7 +11,7 @@
 | 定位 | Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件 |
 | 形态 | 6 个对外 MCP server（`win-system/shell/apps/resource/desktop/browser`）+ 1 个共享底座 `@win-mcp/core` |
 | 能力总数 | 73 项（13 / 4 / 8 / 9 / 18 / 21） |
-| 当前版本 | **v0.29.0**（文档债清偿：六类文档回写 + INTERFACE/DATA-MODEL/TEST-CASES） |
+| 当前版本 | **v0.30.0**（MCP 规范自查：注册表归一化 + 评测 + 合规对照） |
 | 仓库 | `D:/Users/towyq/Documents/Projects/win-mcp-servers` |
 | 上游设计 | `deep-research/win-mcp-skill-plugin/win-mcp-skill-16-proj-review.md` 第 3 章 |
 | 技术栈 | TypeScript 5 + Node 22 + `@modelcontextprotocol/sdk` + zod + vitest + PowerShell 7 |
@@ -59,7 +59,7 @@ npm run smoke:cdp            # 20 项：CDP 导航/快照/act/tabs
 npm run smoke:oopif          # 14 项：跨站 iframe + 遮挡
 npm run smoke:browser-fs     # 32 项：嵌套 OOPIF + 上传校验 + 下载识别 + eval 护栏
 npm run smoke:skills         # 8 项：resources/prompts 走真实协议
-npm run smoke:api            # 9 项：73 能力元数据 + 23 个 L0 调用契约
+npm run smoke:api            # 11 项：73 能力元数据 + 23 个 L0 调用 + 注册表归一化
 npm run smoke:lanes          # 6 项：桥分道（真机）
 
 # 真机 GUI 冒烟（会移动鼠标，需相对干净的桌面）

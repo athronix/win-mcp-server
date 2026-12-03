@@ -169,11 +169,16 @@ export function systemCapabilities(bridge: PowerShellBridge): CapabilitySpec[] {
       id: 'system.registry.read',
       name: '读注册表',
       description:
-        '读取注册表键值（只读 L0）。不传 name 时列出该键下所有值。可读范围由策略限定（默认 HKCU 全量、HKLM 仅 SOFTWARE）。',
+        '读取注册表键值（只读 L0）。不传 name 时列出该键下所有值。可读范围由策略限定（默认 HKCU 全量、HKLM 仅 SOFTWARE）。' +
+        '**根名两种写法都接受**：HKLM 与 HKEY_LOCAL_MACHINE（带不带冒号都行），服务端自动归一化。' +
+        '键不存在时 details.reason=KEY_NOT_FOUND，键存在但值不存在时 reason=VALUE_NOT_FOUND —— 两者含义不同，别混。',
       risk: 'L0',
       idempotent: true,
       inputSchema: {
-        path: z.string().min(3).describe('注册表路径，如 HKCU:\\Software\\Microsoft'),
+        path: z
+          .string()
+          .min(3)
+          .describe('注册表路径；根名可用 HKLM / HKCU / HKEY_LOCAL_MACHINE 等（带不带冒号都行）'),
         name: z.string().optional().describe('值名；省略则列出全部值'),
       },
       async handler(params) {

@@ -3,7 +3,7 @@ import { runServer } from '../shared/runner.js';
 import { desktopLaneOf } from '@win-mcp/core';
 import { desktopCapabilities } from './capabilities.js';
 
-const VERSION = '0.29.0';
+const VERSION = '0.30.0';
 
 const INSTRUCTIONS = [
   'win-mcp-desktop：桌面操作（截图 / 窗口 / 剪贴板 / UIA 语义树 / 受控键鼠 / 桌面门控）。',

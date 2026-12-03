@@ -1,0 +1,64 @@
+<!--
+  MCP 能力评测题（mcp-builder Phase 4 / CL-042）
+
+  设计约束（对照 mcp-builder/reference/evaluation.md）：
+  - 只读：所有题只用 L0 能力，不做任何写入
+  - 独立：每题不依赖其它题的答案，也不假设任何写操作
+  - 稳定：答案来自硬件 / 安装态 / 仓库文件，不随时间变（不数进程、不数剩余空间）
+  - 可验证：答案是单值，能用字符串比较
+  - 复杂：多数题需要 2 次以上工具调用，或需要在多个结果里做筛选/计算
+
+  注意：答案与具体部署相关（主机名、安装软件、系统语言）。本文件按当前开发机标定，
+  换机器后需要重新核对 —— 这也是"评测"本身的价值：它会暴露"某处假设了特定环境"。
+-->
+<evaluation>
+  <qa_pair>
+    <question>这台机器的制造商和型号分别是什么？按「制造商 型号」的格式回答，中间一个空格。</question>
+    <answer>LENOVO 21JKA01KCD</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>这台机器的逻辑处理器数量比物理核心数量多几个？只回答整数。</question>
+    <answer>6</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>这台机器安装的物理内存总量是多少 GB？保留两位小数。</question>
+    <answer>15.68</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>这台机器的所有本地卷里，已用空间百分比最高的是哪个卷？只回答盘符（含冒号）。</question>
+    <answer>C:</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>系统所在卷（C:）的总容量是多少 GB？只回答整数部分。</question>
+    <answer>250</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>这台机器上负责 Windows 更新的那个服务，它在系统里显示的本地化名称是什么？</question>
+    <answer>Windows 更新</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>这台机器安装的 Git 版本号是多少？注意不要把 GitHub 相关工具算进来，只回答三段式版本号（如 x.y.z）。</question>
+    <answer>2.52.0</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>win-system 这个 server 暴露的能力中，有多少个被标记为破坏性（destructive）操作？只回答整数。</question>
+    <answer>4</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>win-system 的场景手册里，SOP 一节总共列出了几个标准操作流程？只回答整数。</question>
+    <answer>3</answer>
+  </qa_pair>
+
+  <qa_pair>
+    <question>win-system 的场景手册里，「不要做」一节明确列出了几条禁忌？只回答整数。</question>
+    <answer>3</answer>
+  </qa_pair>
+</evaluation>

@@ -176,5 +176,40 @@ for (const [name, factory] of FACTORIES) {
 // ---------- 3. 一致性：能力 ID 唯一 + 与 FUNCTION-SPEC 对齐由 verify:skills 负责 ----------
 check('API-03', '能力 ID 全局唯一且无跨域重名', allIds.size === totalSpecs, `${String(allIds.size)}/${String(totalSpecs)}`);
 
+// ---------- 4. 注册表根名归一化（CL-042） ----------
+// 以前只认 HKLM:\\X 这种 provider 形式，写 HKLM\\X 或 HKEY_LOCAL_MACHINE\\X 会静默返回
+// exists=false —— Agent 会误判成"这个键不存在"，进而给出错结论。
+const registryCases = [];
+const regBridge = new PowerShellBridge({ onDiagnostic: () => undefined });
+try {
+  await regBridge.start();
+  const regSpecs = systemCapabilities(regBridge);
+  const regRead = regSpecs.find((item) => item.id === 'system.registry.read')?.handler;
+  if (regRead === undefined) throw new Error('缺少 system.registry.read');
+  const regCtx = { traceId: `api-reg-${Date.now()}`, risk: 'L0' };
+  const tail = 'SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion';
+  for (const root of ['HKLM', 'HKEY_LOCAL_MACHINE']) {
+    for (const sep of ['', ':']) {
+      const path = `${root}${sep}\\${tail}`;
+      const out = await regRead({ path, name: 'ProductName' }, regCtx);
+      registryCases.push({ form: `${root}${sep}`, ok: out.data?.exists === true && typeof out.data?.value === 'string' });
+    }
+  }
+  // 两种失败原因要能区分
+  const missValue = await regRead({ path: `HKLM\\${tail}`, name: 'NoSuchValue' }, regCtx);
+  const missKey = await regRead({ path: 'HKLM\\SOFTWARE\\NoSuchKey\\X', name: 'ProductName' }, regCtx);
+  const reasonsOk = missValue.data?.reason === 'VALUE_NOT_FOUND' && missKey.data?.reason === 'KEY_NOT_FOUND';
+  check(
+    'API-registry',
+    '注册表根名四种写法（HKLM/HKEY_LOCAL_MACHINE × 带不带冒号）都能读到',
+    registryCases.every((item) => item.ok),
+    registryCases.map((item) => `${item.form}:${String(item.ok)}`).join(' '),
+  );
+  check('API-registry-reason', '键不存在与值不存在给出不同 reason', reasonsOk, `value=${String(missValue.data?.reason)} key=${String(missKey.data?.reason)}`);
+} catch (error) {
+  check('API-registry', '注册表归一化验证', false, error instanceof Error ? error.message : String(error));
+} finally {
+  await regBridge.stop().catch(() => undefined);
+}
 writeSync(1, `\n能力层契约冒烟结果：${String(results.length - failed)}/${String(results.length)} 通过（${String(totalSpecs)} 项能力）\n`);
 process.exit(failed === 0 ? 0 : 1);

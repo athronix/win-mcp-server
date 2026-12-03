@@ -3,9 +3,9 @@
 Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件。
 
 **当前版本 v0.29.0：6 个业务 server 全部落地，共 73 项能力；skills 可经 MCP resources/prompts 发现，桌面调用走双道桥。**
-本版为**文档债清偿**：把 v0.26~v0.28 的实现变更回写到六类正文文档（产品/功能/架构/模块实现/测试方案/验证报告/问题建议），
-并按 ddd-skill 规范补 `INTERFACE-DEFINITION` / `DATA-MODEL` / `TEST-CASES` 三份。
-发版说明见 `docs/05-delivery/RELEASE-v0.29.0.md`；当前质量基线见 `docs/03-verification/TEST-REPORT-v0.28.0.md`。
+本版按 `mcp-builder` 规范自查：修复注册表路径静默失败（`HKLM\...` / `HKEY_LOCAL_MACHINE\...` 曾返回 `exists:false`），
+补上 Phase 4 评测（`evaluations/win-mcp-system.xml`，10 题只读），并产出 `MCP-COMPLIANCE.md` 逐条对照。
+发版说明见 `docs/05-delivery/RELEASE-v0.30.0.md`；当前质量基线见 `docs/03-verification/TEST-REPORT-v0.28.0.md`。
 
 ## 设计目标
 
@@ -35,7 +35,7 @@ npm run smoke:cdp         # 20 项 CDP（headless，不联网）
 npm run smoke:oopif       # 14 项跨站 iframe（headless，本地双栈 server）
 npm run smoke:browser-fs  # 32 项嵌套 OOPIF + 上传校验 + 下载识别 + eval 护栏（headless）
 npm run smoke:skills      # 8 项 resources/prompts 走真实协议（headless）
-npm run smoke:api         # 9 项 73 能力元数据 + 23 个 L0 调用契约（headless）
+npm run smoke:api         # 11 项 73 能力元数据 + 23 个 L0 调用 + 注册表归一化（headless）
 npm run smoke:lanes       # 6 项 桥分道（真机）
 npm run smoke:uia-events  # 12 项 UIA 原生事件（真机，自己起关 notepad）
 npm run smoke:plan        # 16 项 winget 计划 + 注册表备份回滚
@@ -154,6 +154,7 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-039 | 门禁 I3 精确化 + 430 条用例编号统一 + CI（IP-8/9/5） | ✅ |
 | CL-040 | 错误码 26→31 + 审计落盘 + 两份深度手册（IP-6/7/10） | ✅ |
 | CL-041 | 六类文档回写 + INTERFACE-DEFINITION / DATA-MODEL / TEST-CASES（文档债清偿） | ✅ |
+| CL-042 | mcp-builder 规范自查：注册表归一化 + 10 题评测 + 合规对照 | ✅ |
 
 ## 文档
 
@@ -166,6 +167,8 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | `docs/02-design/INTERFACE-DEFINITION.md` | 接口契约（envelope / 族契约 / 状态机 / 句柄 / 错误码） |
 | `docs/02-design/DATA-MODEL.md` | 数据模型（内存实体 / 审计 NDJSON / 并发策略） |
 | `docs/02-design/TEST-CASES.md` | 439 条用例逐条清单 |
+| `docs/02-design/MCP-COMPLIANCE.md` | mcp-builder 规范逐条对照（含不采纳理由） |
+| `evaluations/win-mcp-system.xml` | MCP 能力评测 10 题（只读/稳定/可验证） |
 | `docs/04-peripherals/PRODUCT-MANUAL.md` | 产品说明书（定位/用户/原则/工作流/边界/roadmap） |
 | `docs/04-peripherals/FUNCTION-SPEC.md` | **73 项能力唯一清单**（ID/风险/参数/覆盖） |
 | `docs/02-design/ARCHITECTURE-overview.md` | 整体架构（分层/进程模型/调用链/安全链） |

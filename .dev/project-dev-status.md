@@ -1,6 +1,6 @@
 # 项目开发状态
 
-> 版本：v0.29.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
+> 版本：v0.30.0 · 更新：2026-12-02 · 当前 CL：无（CL-037/038 已完成，IP-1..4 全部落地）
 
 ## 总体进度
 
@@ -10,7 +10,7 @@
 | Phase 2 设计 | ✅ | core / bridge 技术方案、两份测试方案 |
 | Phase 3 实现 | ✅ | 底座 13 模块 + 网关 + PS 桥 + 6 个业务 server（73 项能力） |
 | Phase 4 验证 | ✅ | **405 测试 / 31 文件** + 5 类 headless 冒烟 + 5 类真机 GUI 冒烟 |
-| Phase 5 迭代 | ✅ | CL-001..CL-041 共 41 个变更，问题均在 CL 内闭环 |
+| Phase 5 迭代 | ✅ | CL-001..CL-042 共 42 个变更，问题均在 CL 内闭环 |
 | Phase 6 配套 | ✅ | 部署/用户指南 + 6 个 Skill + 客户端接入包 |
 | Phase 7 交付 | ✅ | 6 索引同步 + 原子提交 + 版本级发版说明 |
 
@@ -54,6 +54,7 @@
 | M33 | 门禁精确化 + 编号统一 + CI（CL-039） | ✅ |
 | M34 | 错误码细分 + 审计落盘 + 深度手册（CL-040） | ✅ |
 | M35 | 六类文档回写 + DDD 缺项补齐（CL-041） | ✅ |
+| M36 | mcp-builder 规范自查 + 注册表归一化 + 评测（CL-042） | ✅ |
 
 ## 质量基线（当前）
 
@@ -66,7 +67,7 @@
 | OOPIF 冒烟 | 14/14 | `npm run smoke:oopif` |
 | 浏览器文件冒烟 | 32/32 | `npm run smoke:browser-fs` |
 | skills 协议冒烟 | 9/9 | `npm run smoke:skills` |
-| 能力层契约冒烟 | 9/9（73 元数据 + 23 调用） | `npm run smoke:api` |
+| 能力层契约冒烟 | 11/11（73 元数据 + 23 调用 + 注册表 2） | `npm run smoke:api` |
 | 桥分道冒烟 | 6/6（真机） | `npm run smoke:lanes` |
 | 真机 GUI 冒烟 | desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 | `npm run check:gui` |
 | 类型检查 | 0 error（strict + noUncheckedIndexedAccess） | `npm run typecheck` |

@@ -34,6 +34,9 @@ risk: L0-L3
 | `system.backup.list` | L0 | 列出本机设置备份（GUID/操作/条目数/时间），最新的在前（只读 L0）。 |
 | `system.backup.restore` | L2 | 按 backupId（GUID）回滚一次修改（L2 需审批）。 |
 
+> **注册表路径**：根名写 HKLM 或 HKEY_LOCAL_MACHINE 都行（带不带冒号自动归一化）。
+> 返回里 `reason=KEY_NOT_FOUND` 是键不存在、`reason=VALUE_NOT_FOUND` 是键在但值不存在 —— 两者不同。
+
 ## SOP
 
 ### "帮我看看机器状态"
@@ -54,4 +57,4 @@ risk: L0-L3
 
 - 不要用 `system.registry.write` 改 HKLM 的关键键（策略直拒；确需修改请在外部操作）
 - 不要对系统关键进程用 `system.process.terminate`（保护名单会拒，但别试探）
-- `system.backup.restore` 是 L3：不要为了让流程"顺畅"而自动批准
+- `system.backup.restore` 是 L2 且 destructive：不要为了让流程"顺畅"而自动批准

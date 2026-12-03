@@ -217,11 +217,41 @@ function Get-ScheduledTaskList {
     [ordered]@{ items = $items; count = $items.Count }
 }
 
+function ConvertTo-RegistryProviderPath {
+    # Accept every form an agent naturally writes:
+    #   HKLM:\SOFTWARE\X    HKLM\SOFTWARE\X
+    #   HKEY_LOCAL_MACHINE:\SOFTWARE\X    HKEY_LOCAL_MACHINE\SOFTWARE\X
+    # Only HKLM:\... works with Test-Path / Get-Item; the others used to return
+    # exists=false silently, which reads as "this key does not exist" and leads
+    # the caller to a wrong conclusion. Normalise first, then touch the provider.
+    param([string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    $raw = $Path.Trim()
+
+    $roots = @{
+        'HKLM' = 'HKLM:'; 'HKCU' = 'HKCU:'; 'HKCR' = 'HKCR:'; 'HKU' = 'HKU:'; 'HKCC' = 'HKCC:'
+        'HKEY_LOCAL_MACHINE'  = 'HKLM:'
+        'HKEY_CURRENT_USER'   = 'HKCU:'
+        'HKEY_CLASSES_ROOT'   = 'HKCR:'
+        'HKEY_USERS'          = 'HKU:'
+        'HKEY_CURRENT_CONFIG' = 'HKCC:'
+    }
+
+    $segments = $raw -split '\\', 2
+    $root = $segments[0].TrimEnd(':').ToUpperInvariant()
+    if (-not $roots.ContainsKey($root)) { return $raw }
+    $rest = if ($segments.Count -gt 1) { $segments[1] } else { '' }
+    return ("{0}\{1}" -f $roots[$root], $rest).TrimEnd('\')
+}
 function Get-RegistryValue {
     param([Parameter(Mandatory)][string]$Path, [string]$Name = '')
 
+    $originalPath = $Path
+    $Path = ConvertTo-RegistryProviderPath -Path $Path
+
     if (-not (Test-Path -LiteralPath $Path)) {
-        return [ordered]@{ exists = $false; path = $Path; name = $Name }
+        return [ordered]@{ exists = $false; path = $originalPath; name = $Name; reason = 'KEY_NOT_FOUND' }
     }
     if ([string]::IsNullOrWhiteSpace($Name)) {
         $key = Get-Item -LiteralPath $Path
@@ -241,7 +271,7 @@ function Get-RegistryValue {
 
     $keyItem = Get-Item -LiteralPath $Path
     if (-not ($keyItem.GetValueNames() -contains $Name)) {
-        return [ordered]@{ exists = $false; path = $Path; name = $Name }
+        return [ordered]@{ exists = $false; path = $originalPath; name = $Name; reason = 'VALUE_NOT_FOUND' }
     }
     $valueTypeSingle = ''
     try { $valueTypeSingle = [string]$keyItem.GetValueKind($Name) } catch { }
@@ -261,6 +291,8 @@ function Set-RegistryValue {
         [AllowEmptyString()][string]$Value = '',
         [string]$Type = 'String'
     )
+
+    $Path = ConvertTo-RegistryProviderPath -Path $Path
 
     $typeMap = @{
         string         = 'String'

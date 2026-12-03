@@ -2,7 +2,7 @@
 import { runServer } from '../shared/runner.js';
 import { systemCapabilities } from './capabilities.js';
 
-const VERSION = '0.29.0';
+const VERSION = '0.30.0';
 
 const INSTRUCTIONS = [
   'win-mcp-system：Windows 系统操作（系统信息/服务/进程/事件日志/任务计划/注册表/启动项/网络）。',

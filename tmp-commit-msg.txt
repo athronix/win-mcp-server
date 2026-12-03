@@ -1,0 +1,33 @@
+fix(CL-042): 按 mcp-builder 规范自查，修注册表静默失败 + 补评测 (v0.30.0)
+
+用 mcp-builder 的 15 条核心规范逐条对照，每条落到具体文件。
+
+最有价值的发现（P1 可用性缺陷）：
+registry.read 只认 registry provider 形式（HKLM:\...）。而 Agent 自然会写
+Regedit 风格 HKLM\... 或长名 HKEY_LOCAL_MACHINE\...，这两种都静默返回
+exists:false —— 它不报错、字段齐全，但会让 Agent 得出"注册表键不存在"的
+错误结论，然后基于错误前提给建议。测试也抓不到（结构合法）。
+这正是规范里 Actionable Error Messages 要防的：调用方必须能区分
+"参数写错了"和"世界确实如此"。
+
+修复：
+- 新增 ConvertTo-RegistryProviderPath，四种根名（HKLM / HKLM: /
+  HKEY_LOCAL_MACHINE / HKEY_LOCAL_MACHINE:）统一归一化
+- 失败原因区分 reason=KEY_NOT_FOUND / VALUE_NOT_FOUND
+- 能力描述与 path 参数说明写明"两种根名都接受"
+- smoke:api 加 API-registry（四种写法）与 API-registry-reason
+
+补齐 Phase 4 评测（此前完全缺失）：
+evaluations/win-mcp-system.xml 10 题，答案逐条实测，刻意避开会变的量
+（进程数/剩余空间/事件条数）。覆盖硬件事实、跨结果计算、概念映射、
+歧义陷阱（Git vs GitHub CLI）、资源发现（能力清单/手册）。
+
+对照结论写进 docs/02-design/MCP-COMPLIANCE.md：
+12 条符合、3 条有意不采纳（outputSchema / Markdown 返回 / description 精简，
+理由逐条说明）、1 个 P1 缺陷已修、1 处文档失实已改
+（SKILL.md 说 backup.restore 是 L3，实际 L2）。
+
+踩坑：归一化正则少一层转义；第一版漏了"长名+冒号"，被四写法断言当场抓出。
+
+验证：smoke:api 11/11；439 tests / 35 files；docs 45/45、index 10/10、
+skills 4/4；annotations 52/52 四项齐全。

@@ -2,7 +2,7 @@
 import { runServer } from '../shared/runner.js';
 import { appsCapabilities } from './capabilities.js';
 
-const VERSION = '0.29.0';
+const VERSION = '0.30.0';
 
 const INSTRUCTIONS = [
   'win-mcp-apps：软件管理（应用清单 / winget 搜索 / 安装 / 卸载 / 启动）。',
