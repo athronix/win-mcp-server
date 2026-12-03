@@ -11,7 +11,7 @@
 | 定位 | Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件 |
 | 形态 | 6 个对外 MCP server（`win-system/shell/apps/resource/desktop/browser`）+ 1 个共享底座 `@win-mcp/core` |
 | 能力总数 | 73 项（13 / 4 / 8 / 9 / 18 / 21） |
-| 当前版本 | **v0.28.0**（能力层契约冒烟 + 桥分道） |
+| 当前版本 | **v0.29.0**（文档债清偿：六类文档回写 + INTERFACE/DATA-MODEL/TEST-CASES） |
 | 仓库 | `D:/Users/towyq/Documents/Projects/win-mcp-servers` |
 | 上游设计 | `deep-research/win-mcp-skill-plugin/win-mcp-skill-16-proj-review.md` 第 3 章 |
 | 技术栈 | TypeScript 5 + Node 22 + `@modelcontextprotocol/sdk` + zod + vitest + PowerShell 7 |

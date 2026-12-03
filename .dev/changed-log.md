@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-041 六类文档回写 + DDD 缺项补齐（v0.29.0）
+
+| 项 | 内容 |
+|---|---|
+| 问题 | v0.26~v0.28 只同步了 CL 文档与 5 索引，**六类正文停在 v0.25.0**：架构图写"prompts/resources 尚未实现"、模块文档写"17 个错误码"、报告里 10 条 IP 全"待决策" |
+| 回写 | 8 份：ARCHITECTURE（架构图 + §5 状态表 + §7 重写为已解决/仍存在）、DESIGN-modules（4 个新模块 + 代码规模 128 文件）、FUNCTION-SPEC（31 码 + FS_* 表）、PRODUCT-MANUAL（路线图）、USER-GUIDE（错误码 10→25）、DEPLOYMENT-GUIDE（+落盘/暴露面/分道三节）、TEST-REPORT-v0.25（标记被取代 + IP 状态）、IMPROVEMENT-PROPOSALS（+实施状态总表） |
+| 补齐 | 3 份规范文档：INTERFACE-DEFINITION（MCP 三面 + envelope + 10 个族契约 + 状态机 + 句柄 + 31 码分组）、DATA-MODEL（7 类内存实体 + 审计 NDJSON + 脱敏 + 并发）、TEST-CASES（439 条逐条清单，脚本生成） |
+| 顺带修 | v0.28 同步脚本的错位：file-index/docs-index 把 RELEASE-v0.28 的登记写成了 v0.29（描述是 v0.28 内容），拆成两行；根 README 版本停在 0.27 → 0.29；dev-status 补 M33/M34/M35、Phase5 计数 41 |
+| 教训 | **索引同步 ≠ 文档同步**：索引查得了"文件在不在、数字对不对"，查不了"这句话还是不是真的" |
+| 验证 | 439 tests / 35 文件不变（代码零改动）；docs 45/45、index 10/10、skills 4/4；过时表述扫描 0 命中 |
+
 ## CL-039 / CL-040 门禁精确化 + 编号统一 + CI + 错误码 + 审计落盘 + 手册（v0.28.0）
 
 IP-5/6/7/8/9/10 一次做完，10 条 IP 全部落地。

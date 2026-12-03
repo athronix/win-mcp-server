@@ -11,7 +11,7 @@
 | 文件 | 职责 | 实现要点 | 陷阱 |
 |---|---|---|---|
 | `risk.ts` | L0-L3 与比较 | `rank()` 把字符串映射成数字，`maxRisk` 取大 | 新增等级必须同时改 `riskRank` 与 `isRiskLevel` |
-| `errors.ts` | 17 个错误码 | `makeError` / `isToolError` 用 `Symbol` 标记，避免与普通对象混淆 | 跨进程序列化会丢 Symbol 标记 —— 桥侧只能用 `code` 字符串 |
+| `errors.ts` | 31 个错误码（含 `FS_*` 5 个细分） | `makeError` / `isToolError` 用 `Symbol` 标记，避免与普通对象混淆 | 跨进程序列化会丢 Symbol 标记 —— 桥侧只能用 `code` 字符串 |
 | `capability.ts` | `CapabilitySpec` / `Handler` | handler 返回 `{ data, effectState?, warnings? }` | handler 里抛 `ToolFailure` 会被 `toToolError` 保留码；抛普通 Error 会被降级成 `INTERNAL` |
 | `envelope.ts` | 统一返回 | 三个工厂（成功 / 审批 / 错误） | 忘记带 `risk` 会让客户端看不到风险提示 |
 
@@ -52,7 +52,11 @@ TTL 120s，一次性消费。
 每条记录 `hash = sha256(prevHash + canonical(entry))`；`verify(entries?)` 可校验任意前缀。
 参数脱敏：键名命中 `/pass|token|secret|key/i` 的值替换为 `***`。
 
+**落盘（CL-040）**：给了 `file` 才写 NDJSON；启动时读尾部 8KB 取最后一行续接 `seq`/`hash`；
+写盘失败只置 `sinkBroken` 并诊断一次，不抛错（磁盘满不该拦业务）；`verifyFile()` 读全文件校验并回 `brokenAtSeq`。
+
 **陷阱**：`entries()` 若返回内部数组，调用方 `push` 会破坏链 —— 必须返回拷贝（CL-001）。
+**陷阱**：续接时 `seq` 必须基于文件最后一条，不能用内存长度 —— 否则重启后编号从 1 重来，链看着仍"合法"。
 
 ### guard（断言 + 账本）
 
@@ -69,14 +73,26 @@ TTL 120s，一次性消费。
 `registerCapabilityTools` 把每个能力注册成 MCP tool；`toCallResult` 转 envelope；
 `startStdio` / `startHttp`（含 `/health`）；`instructions` 有 8KB 上限（超了客户端会截断）。
 
+`skills.ts`（CL-035）负责把 SKILL.md 暴露成 resource/prompt：
+
+| 函数 | 职责 | 陷阱 |
+|---|---|---|
+| `parseSopPrompts` | 抽 `## SOP` 下的 `### ` 小节 → prompt | 只认 `### `，更深的列表属于步骤内容 |
+| `resolveSkillsRoot` | 从入口脚本向上找 `skills/`（最多 6 层） | 找不到只降级（少手册），不让 server 起不来 |
+| `registerSkillSurface` | 注册手册/能力清单/深度手册 + N 个 prompt | server 名是 `win-mcp-system`，要取最后一段得 `system` |
+
 **陷阱**：zod schema 默认会 strip 未声明字段，导致能力收不到参数 —— 必须 `.passthrough()`（CL-001）。
-**陷阱**：`prompts` / `resources` 至今未注册（见 IP-1）。
+**陷阱**：`prompts`/`resources` 由 `transport/skills.ts` 注册（CL-035），手册缺失时只挂能力清单 —— 不要让它抛错，否则 tools 也起不来。
 
 ### bridge（PS 常驻桥）
 
 `protocol.ts`：NDJSON 一行一条，`{id, type, params}` → `{id, ok, data}`。
 `bridge.ts`：spawn + 分帧 + 超时 + 崩溃重启；`ast.ts` 把判级委托给 PS 的官方 AST。
 
+`lane-router.ts`（CL-038）按函数名把调用分到独立进程：`BridgeLaneRouter` 实现与桥同形的
+`call/start/stop/status`，desktop 用 `desktopLaneOf` 把 UIA/输入划到 `uia` 道。
+
+**陷阱**：分道模式不能与桥判级同用（classifier 要 `parse`，router 不提供）—— runner 会在启动时直接退出。
 **陷阱**：PowerShell 5.1 读无 BOM 的 UTF-8 会按 ANSI 解释 → 所有 `.ps1` 只写 ASCII 注释（见各文件头）。
 **陷阱**：`runspace.Stop()` 打不断同步死循环，只能靠 Node 侧超时杀进程。
 
@@ -163,6 +179,8 @@ TTL 120s，一次性消费。
 - 遮挡传递：沿 parent chain 从最外层往里查，外层被盖则内层标 `hostCoveredAt`
 - 上传：`DOM.setFileInputFiles` 需要 `objectId`，且要处理 iframe 里的 input
 - 下载：`Browser.setDownloadBehavior` + `downloadWillBegin`/`downloadProgress` 双事件
+- `eval-guard.ts`（CL-036）：7 类敏感 API（cookie/storage/network/dynamic-code/dynamic-import/credentials/form-dump）
+  命中即 `POLICY_DENIED`，需 `allowSensitive`；返回值 >8KB 截断。**它不是沙箱**，只把"顺手写一句 fetch"变成"必须表明意图"
 
 **陷阱**：`/json/list` 返回的 `id` 与 `Target.getTargets` 的 `targetId` 不是一回事（CL-016）。
 **陷阱**：DevToolsActivePort 文件残留会让下次连接跑到旧实例（CL-012）。
@@ -190,18 +208,18 @@ TTL 120s，一次性消费。
 2. **PS 模块函数必须在 `ps-bridge.ps1` 白名单里**：否则 `FUNCTION_NOT_ALLOWED`。
 3. **能力 ID 三段式且域前缀与目录一致**：`registry/cap()` 强制校验。
 
-## 五、代码规模（实测 `wc -l`）
+## 五、代码规模（实测 `wc -l`，v0.28.0）
 
 | 区域 | 文件 | 行数 |
 |---|---|---|
-| `packages/core/src` | 37 | 5399 |
-| `packages/servers/src` | 21 | 5944（`desktop/capabilities.ts` 单文件 1150+） |
+| `packages/core/src` | 39 | 5916 |
+| `packages/servers/src` | 22 | 6126（`desktop/capabilities.ts` 单文件 1150+） |
 | `packages/core/ps` | 12 | 5097 |
-| `packages/*/tests` | 31 | 5737 |
-| `scripts` | 16 | 2971 |
-| **合计** | **117** | **≈25 100** |
+| `packages/core/tests` + `packages/servers/tests` | 35 | 6292 |
+| `scripts` | 20 | 3506 |
+| **合计** | **128** | **≈26 900** |
 
-测试代码与实现代码比例 ≈ 0.53（5737 / 11340，不含 scripts）。
-Node 侧（5399 + 5944）与 PowerShell 侧（5097）大致 2:1 ——
+测试代码 / 实现代码 ≈ 0.52（6292 / 12039，不含 scripts）。
+Node 侧（5916 + 6126）与 PowerShell 侧（5097）大致 2:1 ——
 判级/审批/审计的复杂度**不在它该在的地方（PS）而在 Node**，这是有意的可测性设计：
 Windows API 调用只是薄薄一层，所有"要不要做、做完算不算成功"都在可单测的一侧。

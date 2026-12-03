@@ -87,13 +87,46 @@ mergePolicy(DEFAULT_POLICY, { autoApprove: { enabled: true, maxRisk: 'L2' } })
 - 黑名单、路径白名单、进程保护、风险封顶仍全部生效
 - 策略放权类操作（`policyControl`）永远绕过自动批准
 
-### 4.3 审计密钥
+### 4.3 审计密钥与落盘
 
 ```ts
-new AuditChain({ secret: process.env.WIN_MCP_AUDIT_SECRET })
+new AuditChain({
+  secret: process.env.WIN_MCP_AUDIT_SECRET,
+  file: process.env.WIN_MCP_AUDIT_FILE,   // 可选：给了才落盘
+})
 ```
 
 固定 secret 用于 HMAC 链校验，防止低成本篡改。变更 secret 会使历史链无法校验（需保留旧值做迁移）。
+
+**落盘（CL-040，默认关）**：
+
+| 项 | 说明 |
+|---|---|
+| 开关 | `WIN_MCP_AUDIT_FILE=<路径>`，不给则只在内存 |
+| 格式 | NDJSON，一行一条，append-only |
+| 重启 | 从尾部最后一条续接 `seq` / `hash`，跨进程链不断 |
+| 失败 | 写盘失败只降级为内存并打一条诊断，**不拦业务** |
+| 校验 | `verifyFile()` 读全文件校验；`/health` 的 `auditFile` 显示当前路径 |
+
+> **为什么默认关**：脱敏后的参数仍然是业务痕迹（谁在什么时候动了哪个服务），
+> 落盘等于把"临时"变"永久"。需要留痕的部署要显式开启，并按公司合规要求管理该文件
+> （保留期、访问控制、备份）。
+
+### 4.4 skills 暴露面
+
+server 启动时会从入口脚本向上找 `skills/` 目录（最多 6 层）：
+
+- 找到 → 注册 `win-mcp://skills/<server>`（手册全文）、`win-mcp://capabilities`（能力清单）、
+  有 `HANDBOOK.md` 时额外 `win-mcp://handbooks/<server>`，并把 SOP 小节注册成 prompt
+- 找不到 → 只挂能力清单，**tools 完全不受影响**；启动日志会说明
+
+日志里能看到实际数量：`[win-mcp-system] skills 暴露：2 个 resource / 3 个 prompt`。
+
+### 4.5 桌面桥分道（CL-038）
+
+desktop server 默认启用两条 PowerShell 道（`main` / `uia`），首次用到 UIA 时才起第二个进程
+（多约 80MB）。`/health` 的 `bridge.lanes` 能看到每条道的 `running/pending/restarts`。
+不想付这个代价可从 `desktop/bin.ts` 去掉 `lanes` 配置（功能不变，回到串行）。
 
 ## 5. 排障
 

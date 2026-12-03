@@ -9,7 +9,9 @@
 ```
 ┌───────────────────────────────────────────────────────────────┐
 │ MCP Client（WorkBuddy / Claude Code / Cursor）                 │
-│   tools: 73 个    （prompts/resources: 尚未实现，见 IP-1）      │
+│   tools: 73 个                                                 │
+│   resources: 2~3 个/server（SKILL.md 全文 + 能力清单 + 手册）     │
+│   prompts: 3~4 个/server（SKILL.md 的 SOP 小节 → 流程模板）       │
 └───────────────────────┬───────────────────────────────────────┘
                         │ stdio 或 streamable-HTTP（127.0.0.1）
 ┌───────────────────────▼───────────────────────────────────────┐
@@ -106,11 +108,15 @@
 | 计划（planId） | 内存 `plan/store.ts` | TTL + LRU | 重新出计划 |
 | 录制结果 | 内存 `RecordingStore` | 60 分钟 + LRU 20 | 重新录制 |
 | UIA 快照 ref | 内存 `ref.ts` | 每快照递增（保留 8 个） | 重新 snapshot |
-| 审计链 | 内存 + 可选文件 | 进程期 | **不可恢复**（无持久化，见 IP-7） |
+| 审计链 | 内存 + **可选 NDJSON**（`WIN_MCP_AUDIT_FILE`） | 进程期 / 落盘后持久 | 未落盘：退出即丢；落盘：重启从尾部续接（`verifyFile()` 可校验全文件） |
 | 调优快照 | 磁盘 JSON | 持久 | 可手工恢复 |
 
-> 全部会话状态都在内存 —— 这是有意的：录制可能含密码、审计可能含敏感参数，
-> 落盘会把"临时"变成"永久"。代价是进程重启后前端拿到的 `approvalId`/`planId` 全失效。
+> **会话状态一律在内存**，只有审计可以落盘（CL-040）。理由：录制可能含密码、
+> 计划可能含待执行的写操作，落盘会把"临时"变成"永久"。代价是进程重启后
+> 前端拿到的 `approvalId` / `planId` / `recordingId` 全失效 —— 重发即可。
+>
+> 审计落盘默认**关**，是显式的合规选择（`WIN_MCP_AUDIT_FILE`），且写盘失败只降级不抛错：
+> 磁盘满不该把业务操作全拦下来。
 
 ## 六、扩展点
 
@@ -125,13 +131,24 @@
 **换执行后端**（例如 PS 换 Rust）：实现 `ControlIo` / `ExecuteFn` 两个注入点即可，
 判级、审批、审计都不依赖 PowerShell 的具体形态。
 
-## 七、已知架构约束
+## 七、架构约束的现状
 
-| 约束 | 表现 | 建议 |
+### 已在 v0.26.0 ~ v0.28.0 解决
+
+| 原约束 | 曾经的表现 | 现在 |
 |---|---|---|
-| PS 桥单 runspace | 同 server 内长任务阻塞后续调用（UIA 卡 3s 会挡住服务查询） | IP-3：按域拆桥或加并发通道 |
-| 6 个 server = 6 份 core + 6 个 pwsh | 内存 ~6×(Node 40MB + pwsh 80MB)；启动慢 | 提供"聚合入口"（一个进程挂 73 个 tool）见 IP-6 |
-| prompts/resources 未实现 | Agent 只能看到 tools 列表，拿不到 SOP/边界 | IP-1（P0） |
-| 错误码粒度粗 | `INVALID_PARAMS` 承载 4 种语义 | IP-4：按域细分（`FS_*` / `TYPE_*`） |
-| 审计不落盘 | 进程退出即丢 | IP-7：可选 append-only 文件 + `verify` |
-| 无 CI | 全靠本地 `npm run check` | IP-5 |
+| prompts/resources 未实现 | Agent 只看得到 tools 列表，拿不到 SOP 与"别做什么" | **CL-035**：`win-mcp://skills/<server>`、`win-mcp://capabilities`、`win-mcp://handbooks/<server>` + `<server>-sop-<n>` |
+| PS 桥单 runspace 阻塞 | UIA 卡 3s 会挡住同 server 的窗口查询 | **CL-038**：`BridgeLaneRouter` 分道（desktop 的 uia 道独立进程，懒启动） |
+| 错误码粒度粗 | `INVALID_PARAMS` 承载 6 种语义 | **CL-040**：拆出 `FS_*` 5 个（26 → 31） |
+| 审计不落盘 | 进程退出即丢 | **CL-040**：可选 NDJSON（`WIN_MCP_AUDIT_FILE`，默认关）+ 重启续接 + `verifyFile()` |
+| 无 CI | 全靠本地自觉 | **CL-039**：`.github/workflows/check.yml` |
+| eval 内容无校验 | L3 只保证"人点了同意" | **CL-036**：7 类敏感 API 拦截 + 8KB 截断 |
+
+### 仍然存在的边界
+
+| 边界 | 表现 | 为什么不改 |
+|---|---|---|
+| 6 个 server = 6 份 core + 6 个 PowerShell 进程 | 内存 ~6×(Node 40MB + 80MB)；首次调用慢 | 换"聚合入口"会把 73 个 tool 塞进一个进程，审批/门控状态共享反而更难审计（IP-6 提过，未采纳） |
+| 全部会话状态在内存 | 进程重启后 `approvalId`/`planId`/`recordingId` 全失效 | 录制可能含密码、审计可能含敏感参数，落盘会把"临时"变"永久"；审计是唯一可选落盘的 |
+| 分道后跨道不保证顺序 | 同时发 UIA 与窗口操作，谁先完成不确定 | 这是分道的本意；要顺序就串行调用 |
+| `INVALID_PARAMS` 在非文件能力里仍有混合语义 | 如 `ui.act` 的 ref 格式错误 | 需要逐能力梳理，收益低于成本（CL-040 已把最高频的上传路径拆清） |

@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.28.0 · 最后更新：2026-12-02
+> 文档版本：v0.29.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -25,7 +25,10 @@
 | `docs/02-design/TEST-PLAN-cl002.md` | 协议 6 + 桥 10 + 真机 12 + 冒烟 6 | v0.2.0 | ✅ 已基线 |
 | `docs/02-design/ARCHITECTURE-overview.md` | 整体架构：分层图、进程/线程模型、一次调用 11 步、三层安全、状态归属、扩展点 | v0.25.0 | ✅ |
 | `docs/02-design/DESIGN-modules.md` | 模块实现：13 core 模块 + 6 server + 12 PS 文件（职责/实现要点/陷阱） | v0.25.0 | ✅ |
-| `docs/02-design/TEST-PLAN-v0.25.0.md` | 当前测试方案：6 层策略、编号域、73 能力覆盖矩阵、通过标准 | v0.25.0 | ✅ |
+| `docs/02-design/TEST-PLAN-v0.25.0.md` | 当前测试方案：6 层策略、编号域（CL-039 重写）、73 能力覆盖矩阵、通过标准 | v0.25.0 | ✅ |
+| `docs/02-design/INTERFACE-DEFINITION.md` | 接口定义：MCP 三面、envelope、10 个族契约、审批/门控状态机、句柄协议、31 码分组 | v0.29.0 | ✅ |
+| `docs/02-design/DATA-MODEL.md` | 数据模型：7 类内存实体（字段/键/TTL/并发）、审计 NDJSON、脱敏规则 | v0.29.0 | ✅ |
+| `docs/02-design/TEST-CASES.md` | 用例清单：439 条逐条（8 域分组，脚本生成） | v0.29.0 | ✅ |
 
 ## Phase 3 实现
 
@@ -34,7 +37,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-040.md` | 33 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-041.md` | 34 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -44,7 +47,7 @@
 | `docs/03-verification/TEST-REPORT-cl002.md` | 139 测试 + 6 桥冒烟、bridge 覆盖率 84.4%、4 个缺陷、与 fallback 对比 | v0.2.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-v0.21.0.md` | v0.21.0 基线：393 测试、5+5 冒烟、12 项历史缺陷 | v0.21.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-v0.25.0.md` | **当前基线**：405 测试 + 5+5 冒烟（564 断言）、73 能力覆盖矩阵、14 项 B 档明细 | v0.25.0 | ✅ |
-| `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | 10 条改进建议（IP-1 P0 prompts/resources … IP-10 SOP 深度），含方案/工作量/验收 | v0.25.0 | ✅ |
+| `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | 10 条改进建议（**全部已完成**，顶部有实施状态表；正文保留原始分析与方案） | v0.25.0 | ✅ |
 
 ## Phase 5 迭代
 
@@ -53,7 +56,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 33 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 34 份 |
 
 ## Phase 6 配套
 
@@ -76,7 +79,8 @@
 | `docs/05-delivery/RELEASE-v0.25.0.md` | 发版说明：review & proposal 版（六类文档 + skills 73/73） | ✅ |
 | `docs/05-delivery/RELEASE-v0.26.0.md` | 发版说明：IP-1 + IP-4（skills 协议出口 + eval 护栏） | ✅ |
 | `docs/05-delivery/RELEASE-v0.27.0.md` | 发版说明：IP-2 + IP-3（能力层冒烟 + 桥分道） | ✅ |
-| `docs/05-delivery/RELEASE-v0.28.0.md` | 发版说明：IP-5 + IP-8 + IP-9 | ✅ |
+| `docs/05-delivery/RELEASE-v0.28.0.md` | 发版说明：IP-5~10（门禁/编号/CI/错误码/审计/手册） | ✅ |
+| `docs/05-delivery/RELEASE-v0.29.0.md` | 发版说明：文档债清偿（六类回写 + DDD 缺项） | ✅ |
 
 ### CL 级
 
@@ -115,6 +119,7 @@
 | `docs/changes/CL-037-038.md` | 能力层契约冒烟（73 元数据 + 23 调用）+ 桥分道（lane 懒启动） | ✅ |
 | `docs/changes/CL-039.md` | 门禁 I3 精确化（同名要求路径）+ 430 条用例编号统一 + CI | ✅ |
 | `docs/changes/CL-040.md` | 错误码 26→31（`FS_*`）+ 审计落盘（默认关）+ 两份深度手册 | ✅ |
+| `docs/changes/CL-041.md` | 六类文档回写（11 处过时表述）+ DDD 缺项补齐（接口/数据模型/用例清单） | ✅ |
 
 > CL-001 / CL-002 无独立文件：其内容由 `TEST-REPORT-v0.1.0.md`（底座 106 测试）
 > 与 `TEST-REPORT-cl002.md`（桥 139 测试）承载。
@@ -145,7 +150,7 @@
 | 2026-12-01 | 本文件 | CL-029：补 Phase 3 / Phase 5 映射小节；Phase 7 拆版本级/CL 级；补 CL-001/002 归属说明 |
 | 2026-12-01 | 新增 CL-030/031/032 + RELEASE-v0.23.0 | 清理剩余 backlog：录制删除语义、焦点元素读取与中文输入修复、上传内容扫描 |
 | 2026-12-01 | 新增 CL-033 + RELEASE-v0.24.0 | 索引自检自动化：6 类 10 项门禁进 check，负向验证 5/5 |
-| 2026-12-02 | 新增 CL-039/040 + RELEASE-v0.28.0 | 门禁精确化 + 编号统一 + CI；错误码细分 + 审计落盘 + 深度手册（6 条 IP 合并一版） |
+| 2026-12-02 | 新增 CL-039/040 + RELEASE-v0.29.0 | 门禁精确化 + 编号统一 + CI；错误码细分 + 审计落盘 + 深度手册（6 条 IP 合并一版） |
 | 2026-12-02 | 新增 CL-037-038 + RELEASE-v0.27.0 | IP-2 能力层契约冒烟 + IP-3 桥分道 |
 | 2026-12-02 | 新增 CL-035/036 + RELEASE-v0.26.0 | IP-1 skills 协议出口 + IP-4 eval 内容护栏 |
 | 2026-12-02 | 新增 6 类文档 + CL-034 | 全面 review：产品/功能/架构/模块实现/测试方案/验证报告/改进建议，skills 补到 73/73 |

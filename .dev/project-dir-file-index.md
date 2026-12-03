@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.28.0
+> 最后更新：2026-12-02 · 版本 v0.29.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -226,18 +226,23 @@
 | `02-design/TEST-PLAN-cl002.md` | Phase 2.3（CL-002） | ✅ |
 | `02-design/TEST-PLAN-v0.25.0.md` | Phase 2.3（当前全量：6 层策略 + 73 能力矩阵） | ✅ |
 | `02-design/ARCHITECTURE-overview.md` | Phase 2.2（整体架构：分层/进程模型/调用链/安全链） | ✅ |
-| `02-design/DESIGN-modules.md` | Phase 2.2（13 模块 + 6 server + PS 侧实现与陷阱） | ✅ |
+| `02-design/DESIGN-modules.md` | Phase 2.2（17 模块 + 6 server + PS 侧实现与陷阱） | ✅ |
+| `02-design/INTERFACE-DEFINITION.md` | Phase 2.2.5（MCP 三面契约 / envelope / 族契约 / 状态机 / 句柄 / 错误码分组） | ✅ |
+| `02-design/DATA-MODEL.md` | Phase 2.2.4（7 类内存实体 / 审计 NDJSON / 脱敏规则 / 并发策略） | ✅ |
+| `02-design/TEST-CASES.md` | Phase 2.3（439 条用例逐条清单，脚本生成） | ✅ |
 | `03-verification/TEST-REPORT-v0.1.0.md` | Phase 4 | ✅ |
 | `03-verification/TEST-REPORT-cl002.md` | Phase 4（CL-002） | ✅ |
 | `03-verification/TEST-REPORT-v0.21.0.md` | Phase 4（v0.21.0 基线） | ✅ |
-| `03-verification/TEST-REPORT-v0.25.0.md` | Phase 4（当前基线：564 断言 + 覆盖矩阵） | ✅ |
+| `03-verification/TEST-REPORT-v0.25.0.md` | Phase 4（**已被 v0.28.0 取代**，保留为历史） | ✅ |
+| `03-verification/TEST-REPORT-v0.28.0.md` | Phase 4（**当前基线**：439 测试 + 102 headless + 77 GUI） | ✅ |
 | `03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | Phase 4/5（10 条改进建议 IP-1..IP-10） | ✅ |
 | `05-delivery/RELEASE-v0.23.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `05-delivery/RELEASE-v0.24.0.md` | Phase 7（版本级发版说明） | ✅ |
 | `05-delivery/RELEASE-v0.25.0.md` | Phase 7（review & proposal 版） | ✅ |
 | `05-delivery/RELEASE-v0.26.0.md` | Phase 7（skills 协议出口 + eval 护栏） | ✅ |
 | `05-delivery/RELEASE-v0.27.0.md` | Phase 7（能力层冒烟 + 桥分道） | ✅ |
-| `05-delivery/RELEASE-v0.28.0.md` | Phase 7（门禁 + 编号 + CI） | ✅ |
+| `05-delivery/RELEASE-v0.28.0.md` | Phase 7（门禁 + 编号 + CI + 错误码 + 审计 + 手册） | ✅ |
+| `05-delivery/RELEASE-v0.29.0.md` | Phase 7（文档债清偿：六类回写） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -253,6 +258,7 @@
 | `changes/CL-037-038.md` | Phase 7（能力层契约冒烟 + 桥分道） | ✅ |
 | `changes/CL-039.md` | Phase 7（门禁 I3 精确化 + 用例编号统一 + CI） | ✅ |
 | `changes/CL-040.md` | Phase 7（错误码细分 + 审计落盘 + 深度手册） | ✅ |
+| `changes/CL-041.md` | Phase 7（六类文档回写 + DDD 缺项补齐，代码零改动） | ✅ |
 
 ## 索引自检（每次提交前）
 

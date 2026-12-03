@@ -79,6 +79,23 @@ Server: 执行 → ok=true + auditRef
 | `EFFECT_UNKNOWN` | 上次动作效果未知 | 先核销（`ledger.resolve`），禁止盲重试 |
 | `GUARD_ASSERTION_FAILED` | 动作前事实断言不成立 | 重新观察目标当前状态 |
 | `TIMEOUT` | 执行超时 | 不要直接重试写操作；先确认效果 |
+| `STALE_REF` | ref 来自旧快照 | 重新 `snapshot` |
+| `AMBIGUOUS_TARGET` | 双胞胎元素（同 role+name） | 用 automationId 或更精确的 name |
+| `OCCLUDED` | 元素被其它东西盖住 | 关浮层；确认无害后 `force: true` |
+| `USER_CONTROL` | 用户接管了桌面（**不是故障**） | 别重试，先问用户 |
+| `CONTROL_DENIED` | 桌面门控拒绝 | 说明意图再试，或让用户松手 |
+| `PLAN_NOT_FOUND` / `PLAN_EXPIRED` / `PLAN_MISMATCH` | 计划失效/被改 | 重新出计划（`*.plan`） |
+| `NO_CHANGES` | 计划执行后无实际变化 | 不是错误，说明已经是最新状态 |
+| `PROVIDER_UNAVAILABLE` | 依赖的服务/端口不可用（如 CDP 端口失效） | 重新 `launch` 或 `attach` |
+| `FS_NOT_FOUND` | 文件不存在 | 检查路径 |
+| `FS_SYMLINK` | 是符号链接 | 给真实路径 |
+| `FS_OUT_OF_SCOPE` | 文件在默认目录之外 | `allowOutsideDefault: true` |
+| `FS_TOO_LARGE` | 超过大小上限 | 调 `maxFileBytes` / `maxTotalBytes` |
+| `FS_TYPE_REJECTED` | 扩展名不允许 / 可执行内容 / RTLO 伪装名 | `allowExecutable: true` 或换文件 |
+| `INTERNAL` | 未预期的内部错误 | 记录 traceId 报 issue；不要盲重试 |
+
+> 完整 31 个码见 `packages/core/src/contracts/errors.ts`；文件系统类的细分是 CL-040 加的，
+> 按码分支比匹配文案可靠（文案随系统语言变）。
 
 ## 6. 隐私与数据
 

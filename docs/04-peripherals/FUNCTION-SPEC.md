@@ -35,7 +35,19 @@
 - **`effectState`**：写入类必须给。`unknown` 表示"可能做了也可能没做"（例如超时），
   调用方**不应盲目重试**（`guard/ledger.ts` 会记录并拦截）
 - **`warnings`**：不做成败判断，但影响正确性的事（如"下载到的可能是登录页"）
-- **`error.code`**：17 个错误码，**不要匹配文案**（文案随系统语言变）
+- **`error.code`**：31 个错误码（CL-040 起文件系统类拆成 `FS_*`），**不要匹配文案**（文案随系统语言变）
+
+### 文件系统类错误码（CL-040）
+
+上传/下载路径相关的失败过去都塞在 `INVALID_PARAMS` / `POLICY_DENIED` 里，调用方只能匹配中文文案。现在按原因细分：
+
+| 码 | 触发 | 恢复方式 |
+|---|---|---|
+| `FS_NOT_FOUND` | 文件不存在 / 读不到信息 | 检查路径 |
+| `FS_SYMLINK` | 是符号链接 | 给真实文件路径 |
+| `FS_OUT_OF_SCOPE` | 在默认目录之外 | `allowOutsideDefault: true` |
+| `FS_TOO_LARGE` | 单文件 / 合计超过上限 | 调 `maxFileBytes` / `maxTotalBytes` |
+| `FS_TYPE_REJECTED` | 扩展名不允许 / 可执行内容 / RTLO 伪装名 | `allowExecutable: true` 或换文件 |
 
 ## 三、能力清单
 

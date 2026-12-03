@@ -2,9 +2,10 @@
 
 Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件。
 
-**当前版本 v0.27.0：6 个业务 server 全部落地，共 73 项能力；skills 可经 MCP resources/prompts 发现，桌面调用走双道桥。**
-本版做掉 IP-1（`win-mcp://skills/<server>` 手册 + `win-mcp://capabilities` 清单 + `<server>-sop-<n>` 流程模板）
-IP-4（eval 内容护栏）、IP-2（能力层契约冒烟）、IP-3（桥分道），发版说明见 `docs/05-delivery/RELEASE-v0.27.0.md`。
+**当前版本 v0.29.0：6 个业务 server 全部落地，共 73 项能力；skills 可经 MCP resources/prompts 发现，桌面调用走双道桥。**
+本版为**文档债清偿**：把 v0.26~v0.28 的实现变更回写到六类正文文档（产品/功能/架构/模块实现/测试方案/验证报告/问题建议），
+并按 ddd-skill 规范补 `INTERFACE-DEFINITION` / `DATA-MODEL` / `TEST-CASES` 三份。
+发版说明见 `docs/05-delivery/RELEASE-v0.29.0.md`；当前质量基线见 `docs/03-verification/TEST-REPORT-v0.28.0.md`。
 
 ## 设计目标
 
@@ -152,6 +153,7 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-037/038 | 能力层契约冒烟（IP-2）+ 桥分道（IP-3） | ✅ |
 | CL-039 | 门禁 I3 精确化 + 430 条用例编号统一 + CI（IP-8/9/5） | ✅ |
 | CL-040 | 错误码 26→31 + 审计落盘 + 两份深度手册（IP-6/7/10） | ✅ |
+| CL-041 | 六类文档回写 + INTERFACE-DEFINITION / DATA-MODEL / TEST-CASES（文档债清偿） | ✅ |
 
 ## 文档
 
@@ -160,7 +162,10 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | `docs/01-investigation/PROJECT-OVERVIEW.md` | 背景、任务理解、验收目标 |
 | `docs/02-design/REQUIREMENT-v0.1.0.md` | FR/NFR 需求基线 |
 | `docs/02-design/TECHNICAL-SOLUTION-core.md` | **代码唯一行为来源**（接口签名/数据模型/实现逻辑） |
-| `docs/03-verification/TEST-REPORT-v0.25.0.md` | **当前质量基线**：405 测试 + 564 断言 + 73 能力覆盖矩阵 |
+| `docs/03-verification/TEST-REPORT-v0.28.0.md` | **当前质量基线**：439 测试 + 102 headless + 77 GUI |
+| `docs/02-design/INTERFACE-DEFINITION.md` | 接口契约（envelope / 族契约 / 状态机 / 句柄 / 错误码） |
+| `docs/02-design/DATA-MODEL.md` | 数据模型（内存实体 / 审计 NDJSON / 并发策略） |
+| `docs/02-design/TEST-CASES.md` | 439 条用例逐条清单 |
 | `docs/04-peripherals/PRODUCT-MANUAL.md` | 产品说明书（定位/用户/原则/工作流/边界/roadmap） |
 | `docs/04-peripherals/FUNCTION-SPEC.md` | **73 项能力唯一清单**（ID/风险/参数/覆盖） |
 | `docs/02-design/ARCHITECTURE-overview.md` | 整体架构（分层/进程模型/调用链/安全链） |

@@ -6,7 +6,28 @@
 
 ---
 
-## IP-1（P0）skills 未经 MCP prompts / resources 暴露
+## 实施状态（v0.28.0 收尾）
+
+**10 条 IP 全部落地。** 本文保留原始分析与方案（作为决策记录），每条标题后的状态即最终结果。
+
+| 编号 | 主题 | 状态 | 版本 / CL |
+|---|---|---|---|
+| IP-1 | prompts/resources 暴露 skills | ✅ 已完成 | v0.26.0 / CL-035 |
+| IP-2 | 能力层契约冒烟 | ✅ 已完成 | v0.27.0 / CL-037 |
+| IP-3 | PS 桥并发隔离 | ✅ 已完成（分道方案） | v0.27.0 / CL-038 |
+| IP-4 | eval 内容护栏 | ✅ 已完成（提级为误判，实际早已 L3） | v0.26.0 / CL-036 |
+| IP-5 | CI | ✅ 已完成 | v0.28.0 / CL-039 |
+| IP-6 | 错误码细分 | ✅ 已完成（26 → 31） | v0.28.0 / CL-040 |
+| IP-7 | 审计落盘 | ✅ 已完成（默认关） | v0.28.0 / CL-040 |
+| IP-8 | 门禁 I3 精确化 | ✅ 已完成 | v0.28.0 / CL-039 |
+| IP-9 | 用例编号统一 | ✅ 已完成（430 条 0 冲突） | v0.28.0 / CL-039 |
+| IP-10 | SOP 深度手册 | ✅ 已完成（两份 HANDBOOK） | v0.28.0 / CL-040 |
+
+> 剩下的不是"待做"，而是明确边界：真机 IME 人工验证、录制删除的位置精确性、压缩包递归扫描 ——
+> 三条都写在各 CL 文档的「边界」小节里，写进文档比写进代码更合适。
+
+---
+## IP-1（P0）skills 未经 MCP prompts / resources 暴露 — ✅ v0.26.0 / CL-035
 
 **问题**
 初心的原话是"mcp-skills 以 mcp-prompts / resource 形式提供"。当前
@@ -57,7 +78,7 @@ ls skills/*/SKILL.md                                                # 6 份，�
 
 ---
 
-## IP-2（P1）测试层次不统一：CDP 冒烟测 runtime 不测能力层
+## IP-2（P1）测试层次不统一：CDP 冒烟测 runtime 不测能力层 — ✅ v0.27.0 / CL-037
 
 **问题**
 `smoke-cdp.mjs` 直接 `new CdpRuntime()`，`smoke-desktop.mjs` 直接 `bridge.call('module', ...)`
@@ -88,7 +109,7 @@ grep -oE "handlerOf\('[a-z.]+'\)" scripts/smoke-desktop.mjs | sort -u   # 仅 de
 
 ---
 
-## IP-3（P1）PS 桥单 runspace 串行，长任务阻塞同 server 其他调用
+## IP-3（P1）PS 桥单 runspace 串行，长任务阻塞同 server 其他调用 — ✅ v0.27.0 / CL-038
 
 **问题**
 `ps-bridge.ps1` 用一个 runspace 串行执行 `invoke`/`module`。同 server 内，
@@ -115,7 +136,7 @@ UIA 快照 300–800ms 期间，同进程的 `call` 全部排队。
 
 ---
 
-## IP-4（P1）`browser.cdp.eval` 风险等级偏低
+## IP-4（P1）`browser.cdp.eval` 风险等级偏低 — ✅ v0.26.0 / CL-036
 
 **问题**
 `browser.cdp.eval` 标 L2 + `destructive: true`，但它在页面上下文执行**任意 JS**：
@@ -139,7 +160,7 @@ UIA 快照 300–800ms 期间，同进程的 `call` 全部排队。
 
 ---
 
-## IP-5（P1）无 CI
+## IP-5（P1）无 CI — ✅ v0.28.0 / CL-039
 
 **问题**
 仓库无 `.github/workflows`。`npm run check` 全靠本地自觉；`docs/` 改动没人跑门禁。
@@ -159,7 +180,7 @@ UIA 快照 300–800ms 期间，同进程的 `call` 全部排队。
 
 ---
 
-## IP-6（P2）错误码粒度粗
+## IP-6（P2）错误码粒度粗 — ✅ v0.28.0 / CL-040
 
 **问题**
 `INVALID_PARAMS` 同时承载：路径不存在 / 文件过大 / 类型不符 / 含控制符 / 参数缺失。
@@ -181,7 +202,7 @@ FS_DECEPTIVE_NAME / FS_EXECUTABLE / INVALID_PARAMS（仅缺参/非法值）
 
 ---
 
-## IP-7（P2）审计链不落盘
+## IP-7（P2）审计链不落盘 — ✅ v0.28.0 / CL-040
 
 **问题**
 `AuditChain` 只在内存。进程退出即丢 —— 而"可审计"是产品四大原则之一。
@@ -199,7 +220,7 @@ FS_DECEPTIVE_NAME / FS_EXECUTABLE / INVALID_PARAMS（仅缺参/非法值）
 
 ---
 
-## IP-8（P2）`verify:index` 的 I3 盲区（已发现实例）
+## IP-8（P2）`verify:index` 的 I3 盲区（已发现实例） — ✅ v0.28.0 / CL-039
 
 **问题**
 I3 用 **basename** 匹配索引文本。同名文件会互相掩盖：
@@ -217,7 +238,7 @@ I3 用 **basename** 匹配索引文本。同名文件会互相掩盖：
 
 ---
 
-## IP-9（P3）测试用例编号域冲突
+## IP-9（P3）测试用例编号域冲突 — ✅ v0.28.0 / CL-039
 
 **问题**
 `P-01` 同时是 policy 第 1 条与 protocol 第 1 条；`R-01` 同时是 registry 与 ast-bridge。
@@ -232,7 +253,7 @@ I3 用 **basename** 匹配索引文本。同名文件会互相掩盖：
 
 ---
 
-## IP-10（P2）skills 的 SOP 深度不足（本版部分完成）
+## IP-10（P2）skills 的 SOP 深度不足（本版部分完成） — ✅ v0.28.0 / CL-040
 
 **问题**
 本版把 6 份 SKILL.md 的工具表从 37/73 补到 73/73（按实现生成），但 **SOP 段仍是精选**：
