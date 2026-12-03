@@ -41,7 +41,7 @@ const okData = (out) => out.ok === true && out.data !== undefined;
   const client = await open('shell');
   try {
     const env = await call(client, 'shell.env.info');
-    record('SHL-01', 'shell.env.info 环境探测', okData(env) && typeof env.data?.psVersion === 'string',
+    record('SHL-01', 'shell.env.info 环境探测（本机装了 Git，bashAvailable 必须为 true）', okData(env) && typeof env.data?.psVersion === 'string' && env.data?.bashAvailable === true,
       `ps=${String(env.data?.psVersion)} bash=${String(env.data?.bashAvailable)} path=${String(env.data?.bashPath) || '(未检测到)'}`);
 
     const safe = await call(client, 'shell.cmd.analyze', { command: 'Get-ChildItem C:\\' });
@@ -76,7 +76,7 @@ const okData = (out) => out.ok === true && out.data !== undefined;
   const client = await open('apps');
   try {
     const winget = await call(client, 'apps.winget.info');
-    record('APP-01', 'apps.winget.info winget 可用性', okData(winget) && (winget.data?.available === true || typeof winget.data?.version === 'string'),
+    record('APP-01', 'apps.winget.info winget 可用性（本机装了 winget，必须为 true）', okData(winget) && winget.data?.available === true && typeof winget.data?.version === 'string',
       `available=${String(winget.data?.available)} version=${winget.data?.version ?? '—'}`);
 
     const list = await call(client, 'apps.list.installed', { filter: 'git', maxItems: 5 });
@@ -87,8 +87,8 @@ const okData = (out) => out.ok === true && out.data !== undefined;
     const search = await call(client, 'apps.winget.search', { query: '7zip' });
     const hits = search.data?.items ?? search.data?.results ?? [];
     const hitsIsArray = Array.isArray(hits);
-    record('APP-03', 'apps.winget.search 搜索（winget 不可用时给出明确不可用）', (okData(search) && hitsIsArray) || ['PROVIDER_UNAVAILABLE', 'WINGET_NOT_FOUND'].includes(code(search)),
-      `count=${String(hits.length)} code=${code(search) || "ok"} first=${hits[0]?.id ?? hits[0]?.name ?? "—"}`);
+    record('APP-03', 'apps.winget.search 搜索真实返回结果', okData(search) && search.data?.ok === true && (search.data?.lines ?? []).length > 0,
+      `exitCode=${String(search.data?.exitCode)} lines=${String((search.data?.lines ?? []).length)} 首行=${String((search.data?.lines ?? [])[2] ?? "").slice(0, 50)}`);
 
     const plan = await call(client, 'apps.winget.plan', { operation: 'install', ids: ['7zip.7zip'] });
     const planData = plan.data ?? {};

@@ -2,7 +2,7 @@
 import { runServer } from '../shared/runner.js';
 import { createShellClassifier, shellCapabilities } from './capabilities.js';
 
-const VERSION = '0.31.0'
+const VERSION = '0.32.0';
 
 const INSTRUCTIONS = [
   'win-mcp-shell：PowerShell 与 Git-Bash 命令通道（最高危 server）。',

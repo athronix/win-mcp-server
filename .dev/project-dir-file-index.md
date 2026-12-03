@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.31.0
+> 最后更新：2026-12-02 · 版本 v0.32.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -254,6 +254,7 @@
 | `05-delivery/RELEASE-v0.29.0.md` | Phase 7（文档债清偿：六类回写） | ✅ |
 | `05-delivery/RELEASE-v0.30.0.md` | Phase 7（MCP 规范自查：注册表归一化 + 评测） | ✅ |
 | `05-delivery/RELEASE-v0.31.0.md` | Phase 7（逐项验收 + 接缝修复） | ✅ |
+| `05-delivery/RELEASE-v0.32.0.md` | Phase 7（Git-Bash / winget 探测与执行修复） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -272,6 +273,7 @@
 | `changes/CL-041.md` | Phase 7（六类文档回写 + DDD 缺项补齐，代码零改动） | ✅ |
 | `changes/CL-042.md` | Phase 7（mcp-builder 规范自查：注册表归一化 + 评测） | ✅ |
 | `changes/CL-043.md` | Phase 7（逐项验收 + 三个接缝缺陷修复） | ✅ |
+| `changes/CL-044.md` | Phase 7（修正误判：Git-Bash / winget 探测与执行） | ✅ |
 
 ## 索引自检（每次提交前）
 

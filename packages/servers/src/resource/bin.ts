@@ -2,7 +2,7 @@
 import { runServer } from '../shared/runner.js';
 import { resourceCapabilities } from './capabilities.js';
 
-const VERSION = '0.31.0'
+const VERSION = '0.32.0';
 
 const INSTRUCTIONS = [
   'win-mcp-resource：资源与存储（指标 / 磁盘空间 / 清理分析 / 清理执行）。',

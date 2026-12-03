@@ -43,15 +43,45 @@ function Get-InstalledApps {
 }
 
 function Get-WingetInfo {
-    $command = Get-Command winget -ErrorAction SilentlyContinue
-    if ($null -eq $command) {
-        return [ordered]@{ available = $false; version = ''; source = '' }
-    }
-    $version = ''
-    try { $version = [string](& winget --version 2>&1 | Select-Object -First 1) } catch { }
-    return [ordered]@{ available = $true; version = $version.Trim(); source = [string]$command.Source }
-}
+    # Get-Command alone is not enough: winget.exe under %LOCALAPPDATA%\Microsoft\WindowsApps
+    # is an App Execution Alias (a reparse point). In some host processes Get-Command
+    # cannot resolve it even though the file exists and runs fine, which made the whole
+    # winget family report "not installed" on machines that had it.
+    $candidates = New-Object System.Collections.Generic.List[string]
 
+    $cmd = Get-Command winget -ErrorAction SilentlyContinue
+    if ($null -ne $cmd -and -not [string]::IsNullOrWhiteSpace([string]$cmd.Source)) {
+        $candidates.Add([string]$cmd.Source)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'))
+    }
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ([string]::IsNullOrWhiteSpace($base)) { continue }
+        $packageRoot = Join-Path $base 'WindowsApps'
+        if (-not (Test-Path -LiteralPath $packageRoot)) { continue }
+        foreach ($dir in @(Get-ChildItem -LiteralPath $packageRoot -Directory -Filter 'Microsoft.DesktopAppInstaller_*' -ErrorAction SilentlyContinue)) {
+            $candidates.Add((Join-Path $dir.FullName 'winget.exe'))
+        }
+    }
+
+    $lastError = ''
+    foreach ($path in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($path)) { continue }
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $probe = Invoke-NativeCapture -FilePath $path -Arguments @('--version') -TimeoutMs 15000
+        if ($probe.exitCode -eq 0) {
+            $version = [string](($probe.stdout -split "`n")[0])
+            if (-not [string]::IsNullOrWhiteSpace($version)) {
+                return [ordered]@{ available = $true; version = $version.Trim(); source = $path; path = $path }
+            }
+            $lastError = "empty-version: $path"
+        } else {
+            $lastError = "exit=$($probe.exitCode) $($probe.stderr)".Trim()
+        }
+    }
+    return [ordered]@{ available = $false; version = ''; source = ''; path = ''; lastError = $lastError }
+}
 function Invoke-WingetAction {
     param(
         [Parameter(Mandatory)][string]$Action,
@@ -61,6 +91,7 @@ function Invoke-WingetAction {
 
     $info = Get-WingetInfo
     if ($info.available -ne $true) { throw 'WINGET_NOT_FOUND: winget is not installed or not on PATH' }
+    $wingetExe = [string]$info.path
 
     $normalized = $Action.ToLowerInvariant()
     $wingetArgs = @()
@@ -88,18 +119,18 @@ function Invoke-WingetAction {
     }
 
     $text = ''
-    $exitCode = 0
-    try {
-        $text = [string](& winget @wingetArgs 2>&1 | Out-String -Width 4096)
-        $exitCode = [int]$LASTEXITCODE
-    }
-    catch {
+    # winget.exe under WindowsApps is an App Execution Alias; `& alias.exe` fails with
+    # "无法在管道中间运行文档" inside a piped host. .NET Process runs it fine.
+    $nativeResult = Invoke-NativeCapture -FilePath $wingetExe -Arguments $wingetArgs -TimeoutMs 180000
+    $text = (([string]$nativeResult.stdout) + "`n" + ([string]$nativeResult.stderr)).Trim()
+    $exitCode = [int]$nativeResult.exitCode
+    if ($exitCode -eq -2) {
         return [ordered]@{
             ok       = $false
             action   = $normalized
             target   = $Target
             exitCode = -1
-            message  = $_.Exception.Message
+            message  = "winget timed out"
         }
     }
 
@@ -158,6 +189,7 @@ function Get-WingetInstalledState {
     if ($info.available -ne $true) {
         return [ordered]@{ available = $false; version = ''; packages = @(); source = 'winget-not-found' }
     }
+    $wingetExe = [string]$info.path
 
     $ids = @()
     if (-not [string]::IsNullOrWhiteSpace($IdsJson)) {
@@ -177,14 +209,9 @@ function Get-WingetInstalledState {
                 continue
             }
             $text = ''
-            $exitCode = 0
-            try {
-                $text = [string](& winget list --id $needle -e --accept-source-agreements 2>&1 | Out-String -Width 4096)
-                $exitCode = [int]$LASTEXITCODE
-            } catch {
-                $text = ''
-                $exitCode = -1
-            }
+            $listResult = Invoke-NativeCapture -FilePath $wingetExe -Arguments @('list', '--id', $needle, '-e', '--accept-source-agreements') -TimeoutMs 60000
+            $text = (([string]$listResult.stdout) + "`n" + ([string]$listResult.stderr)).Trim()
+            $exitCode = [int]$listResult.exitCode
             if ($text.Length -gt $MaxOutputChars) { $text = $text.Substring(0, $MaxOutputChars) }
             # winget 在"没有匹配"时可能返回 0 且输出 No installed package found
             $noMatch = ($text -match 'No installed package|找不到已安装|No applicable');

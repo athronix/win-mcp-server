@@ -125,6 +125,44 @@ function Sync-ProcessEnvironment {
 
 Sync-ProcessEnvironment
 
+# Native programs (bash.exe / winget.exe) return nothing when invoked with & from a host
+# whose stdout is a pipe (which is exactly how an MCP server runs). Redirecting through
+# .NET Process is the only form that behaves the same in a terminal and in a pipe.
+# Returns exitCode / stdout / stderr so callers can tell "empty output" from "failed to run".
+function Invoke-NativeCapture {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [int]$TimeoutMs = 20000
+    )
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    foreach ($argument in $Arguments) { [void]$psi.ArgumentList.Add([string]$argument) }
+
+    $process = $null
+    try { $process = [System.Diagnostics.Process]::Start($psi) }
+    catch { return [ordered]@{ exitCode = -1; stdout = ''; stderr = "start-failed: $($_.Exception.Message)" } }
+
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit($TimeoutMs)) {
+        try { $process.Kill($true) } catch { }
+        return [ordered]@{ exitCode = -2; stdout = ''; stderr = "timeout after ${TimeoutMs}ms" }
+    }
+    [void]$process.WaitForExit()
+    return [ordered]@{
+        exitCode = [int]$process.ExitCode
+        stdout   = [string]$stdoutTask.Result
+        stderr   = [string]$stderrTask.Result
+    }
+}
+
 function Resolve-CapabilityModulePath {
     param([string]$Name)
     if (-not $script:ModuleWhitelist.ContainsKey($Name)) { throw "UNKNOWN_MODULE: $Name" }

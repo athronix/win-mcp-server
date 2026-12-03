@@ -100,16 +100,36 @@ Agent 只能读文本。已在 `MCP-COMPLIANCE.md` 的记录里补上这条，�
 **教训**：验收脚本本身也会错。区分"产品缺陷"和"我的断言错了"要看**返回结构**——
 有 `structuredContent` 的是产品行为，只有 `isError + text` 的是协议层校验。
 
-## 五、环境相关（不是缺陷）
+## 五、缺陷 4（本报告初版把它误判成"环境"）Git-Bash / winget 探测与执行
 
-| 项 | 现状 | 影响 |
-|---|---|---|
-| Git-Bash 未检测到 | `shell.env.info` → `bashAvailable: false` | `shell.bash.invoke` 返回 `BASH_NOT_FOUND`；`shell.cmd.invoke` 正常 |
-| winget 不可用 | `apps.winget.info` → `available: false` | 装卸类能力全部 `WINGET_NOT_FOUND`；`apps.list.installed` 正常（走注册表） |
-| 桌面焦点元素 | 验收时前台窗口读不到 `ui.focused` 的有效值 | 属环境（前台是 Terminal/浏览器），能力本身正常 |
-| `C:` 已用 99% | `resource.disk.space` 真实反映 | 无 |
+> 初版这里写的是"环境相关（不是缺陷）"。用户指出本机 Git 在 `D:\Program Files\Git`、
+   winget 在 `%LOCALAPPDATA%\Microsoft\WindowsApps\`，两者都装了。复查后确认是**两个真缺陷**，
+   详见 `CL-044.md`。
 
-**建议**：Git 与 winget 的可用性检查应在部署文档里作为前置条件写明（已补 `DEPLOYMENT-GUIDE`）。
+| 项 | 我最初的结论 | 实际根因 | 修复 |
+|---|---|---|---|
+| Git-Bash 未检测到 | 环境问题 | 探测候选写死 `C:\Program Files\Git`，从不读注册表 `InstallPath`（用户装在 D 盘） | 注册表优先 → 从 git.exe 反推 → 扫 C:~F: → 最后才看 PATH |
+| winget 不可用 | 环境问题 | `winget.exe` 是 App Execution Alias，`&` 在管道 host 里拿不到输出/无法执行 | 新增 `Invoke-NativeCapture`（.NET Process 重定向），三处调用点全部改用它 |
+
+修复后实测（MCP 客户端启动）：
+
+```
+shell.env.info   → bashAvailable: true, bashVersion: GNU bash 5.2.37 (x86_64-pc-msys)
+                   bashPath: d:\Program Files\Git\usr\bin\bash.exe
+bash.invoke      → output: "bash-works\nMSYS_NT-10.0-26300", exitCode: 0
+apps.winget.info → available: true, version: v1.29.380
+apps.winget.search {query:"7zip"} → exitCode 0, 14 行结果（7-Zip 26.06 …）
+```
+
+**教训**：`bashAvailable: false` 结构合法、字段齐全、不报错 —— 我因此把它归成环境问题。
+但"结构合法"和"内容正确"是两件事。断言已改为硬校验（本机装了就必须是 `true`）。
+
+### 仍然属于环境的
+
+| 项 | 说明 |
+|---|---|
+| 桌面焦点元素 | 前台窗口是 Terminal/浏览器时读不到有效值，能力本身正常 |
+| `C:` 已用 99% | `resource.disk.space` 真实反映 |
 
 ## 六、回归
 

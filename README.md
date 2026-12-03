@@ -3,8 +3,9 @@
 Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP server 套件。
 
 **当前版本 v0.29.0：6 个业务 server 全部落地，共 73 项能力；skills 可经 MCP resources/prompts 发现，桌面调用走双道桥。**
-本版做了**逐项验收**：73 个 tools + 18 个 prompts + 14 个 resources 全部走真实 MCP 协议（120 条断言），
-抓到并修掉 3 个"接缝"缺陷：客户端最小环境致 `startup.list` 崩溃、策略层未归一化注册表路径、错误码被折叠成 `INTERNAL`。
+本版做了**逐项验收**：73 个 tools + 18 个 prompts + 14 个 resources 全部走真实 MCP 协议（120 条断言），并修掉 4 个缺陷：
+客户端最小环境致 `startup.list` 崩溃、策略层未归一化注册表路径、错误码被折叠成 `INTERNAL`、
+Git-Bash / winget 探测与执行（本机明明装了却报不可用）。
 发版说明见 `docs/05-delivery/RELEASE-v0.30.0.md`；当前质量基线见 `docs/03-verification/TEST-REPORT-v0.28.0.md`。
 
 ## 设计目标
@@ -158,6 +159,7 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | CL-041 | 六类文档回写 + INTERFACE-DEFINITION / DATA-MODEL / TEST-CASES（文档债清偿） | ✅ |
 | CL-042 | mcp-builder 规范自查：注册表归一化 + 10 题评测 + 合规对照 | ✅ |
 | CL-043 | 逐项验收 73 tools + 32 指引 + 3 个接缝缺陷修复 | ✅ |
+| CL-044 | 修正误判：Git-Bash / winget 探测与原生程序输出捕获 | ✅ |
 
 ## 文档
 

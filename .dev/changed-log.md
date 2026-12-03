@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-044 修正误判：Git-Bash / winget 探测与执行（v0.32.0）
+
+| 项 | 内容 |
+|---|---|
+| 起因 | 用户指出本机装了 Git（D 盘）与 winget（WindowsApps），而 CL-043 把"检测不到"写成环境问题 |
+| 缺陷4a | Find-GitBash 候选只查 C 盘，从不读注册表 InstallPath → 改：注册表 → 从 git.exe 反推 → 扫 C:~F: → 最后 PATH |
+| 缺陷4b | 脚本宿主在管道模式下  拿不到输出；winget 还是 App Execution Alias → 新增 Invoke-NativeCapture（.NET Process 重定向），三处调用点全改；-lc 改 -c |
+| 实测 | bashAvailable=true, bash 5.2.37, bash.invoke exitCode=0；winget available=true v1.29.380, search 返回 14 行真实结果 |
+| 断言硬化 | 验收脚本改成硬校验：bashAvailable===true / winget available===true / search lines>0 |
+| 教训 | "结构合法"不等于"内容正确"：bashAvailable:false 字段齐全不报错，我因此误判为环境问题 |
+
 ## CL-043 逐项验收 + 三个接缝缺陷修复（v0.31.0）
 
 | 项 | 内容 |

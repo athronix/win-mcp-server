@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.31.0 · 最后更新：2026-12-02
+> 文档版本：v0.32.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -38,7 +38,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-043.md` | 36 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-044.md` | 37 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -59,7 +59,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 36 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 37 份 |
 
 ## Phase 6 配套
 
@@ -86,6 +86,7 @@
 | `docs/05-delivery/RELEASE-v0.29.0.md` | 发版说明：文档债清偿（六类回写 + DDD 缺项） | ✅ |
 | `docs/05-delivery/RELEASE-v0.30.0.md` | 发版说明：MCP 规范自查（注册表修复 + 评测） | ✅ |
 | `docs/05-delivery/RELEASE-v0.31.0.md` | 发版说明：逐项验收 + 接缝修复 | ✅ |
+| `docs/05-delivery/RELEASE-v0.32.0.md` | 发版说明：Git-Bash / winget 探测与执行修复 | ✅ |
 
 ### CL 级
 
@@ -124,6 +125,7 @@
 | `docs/changes/CL-037-038.md` | 能力层契约冒烟（73 元数据 + 23 调用）+ 桥分道（lane 懒启动） | ✅ |
 | `docs/changes/CL-039.md` | 门禁 I3 精确化（同名要求路径）+ 430 条用例编号统一 + CI | ✅ |
 | `docs/changes/CL-040.md` | 错误码 26→31（`FS_*`）+ 审计落盘（默认关）+ 两份深度手册 | ✅ |
+| `docs/changes/CL-044.md` | 修正误判：Git-Bash 探测（注册表/反推/扫盘）+ 原生程序输出捕获（.NET Process） | ✅ |
 | `docs/changes/CL-043.md` | 逐项验收 + 修复：客户端最小环境 / 策略路径归一化 / 错误码折叠 | ✅ |
 | `docs/changes/CL-042.md` | mcp-builder 规范自查：注册表路径归一化（静默 exists:false 缺陷）+ 10 题评测 | ✅ |
 | `docs/changes/CL-041.md` | 六类文档回写（11 处过时表述）+ DDD 缺项补齐（接口/数据模型/用例清单） | ✅ |

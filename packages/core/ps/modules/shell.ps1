@@ -10,25 +10,53 @@ Set-StrictMode -Version 1
 $ErrorActionPreference = 'Stop'
 
 function Find-GitBash {
-    $candidates = @(
-        'C:\Program Files\Git\bin\bash.exe',
-        'C:\Program Files\Git\usr\bin\bash.exe',
-        'C:\Program Files (x86)\Git\bin\bash.exe',
-        (Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\bash.exe')
-    )
-    foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate) { return $candidate }
-    }
-    try {
-        $found = Get-Command bash -ErrorAction Stop
-        if ($null -ne $found -and -not [string]::IsNullOrWhiteSpace($found.Source)) {
-            return [string]$found.Source
+    # Order matters: the old version only looked at C:\Program Files\Git\bin, so a Git
+    # installed on another drive (or a portable one used by the IDE) looked "missing".
+    # Registry first (drive-independent), then derive from git.exe, then scan drives,
+    # and only then trust PATH (bash is often not exposed on PATH even when Git is).
+    $candidates = New-Object System.Collections.Generic.List[string]
+
+    foreach ($key in @(
+        'HKLM:\SOFTWARE\GitForWindows',
+        'HKLM:\SOFTWARE\WOW6432Node\GitForWindows',
+        'HKCU:\SOFTWARE\GitForWindows'
+    )) {
+        $install = $null
+        try { $install = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).InstallPath } catch { }
+        if (-not [string]::IsNullOrWhiteSpace($install)) {
+            $candidates.Add((Join-Path $install 'usr\bin\bash.exe'))
+            $candidates.Add((Join-Path $install 'bin\bash.exe'))
         }
     }
-    catch { }
+
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($null -ne $git -and -not [string]::IsNullOrWhiteSpace([string]$git.Source)) {
+        $gitRoot = Split-Path (Split-Path ([string]$git.Source) -Parent) -Parent
+        if (-not [string]::IsNullOrWhiteSpace($gitRoot)) {
+            $candidates.Add((Join-Path $gitRoot 'usr\bin\bash.exe'))
+            $candidates.Add((Join-Path $gitRoot 'bin\bash.exe'))
+        }
+    }
+
+    foreach ($drive in @('C:', 'D:', 'E:', 'F:')) {
+        foreach ($base in @('Program Files', 'Program Files (x86)')) {
+            $candidates.Add("$drive\$base\Git\usr\bin\bash.exe")
+            $candidates.Add("$drive\$base\Git\bin\bash.exe")
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Git\usr\bin\bash.exe'))
+        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\bash.exe'))
+    }
+
+    foreach ($path in $candidates) {
+        if (Test-Path -LiteralPath $path) { return $path }
+    }
+
+    $cmd = Get-Command bash -ErrorAction SilentlyContinue
+    if ($null -ne $cmd) { return [string]$cmd.Source }
     return ''
 }
-
 function Get-ShellInfo {
     $elevated = $false
     try {
@@ -39,11 +67,14 @@ function Get-ShellInfo {
 
     $bashPath = Find-GitBash
     $bashVersion = ''
+    $bashProbeError = ''
     if (-not [string]::IsNullOrWhiteSpace($bashPath)) {
-        try {
-            $bashVersion = [string](& $bashPath --version 2>&1 | Select-Object -First 1)
+        $probe = Invoke-NativeCapture -FilePath $bashPath -Arguments @('--version') -TimeoutMs 10000
+        if ($probe.exitCode -eq 0) {
+            $bashVersion = (($probe.stdout -split "`n")[0]).Trim()
+        } else {
+            $bashProbeError = "exit=$($probe.exitCode) $($probe.stderr)"
         }
-        catch { }
     }
 
     [ordered]@{
@@ -54,6 +85,7 @@ function Get-ShellInfo {
         bashPath     = $bashPath
         bashAvailable = (-not [string]::IsNullOrWhiteSpace($bashPath))
         bashVersion  = $bashVersion
+        bashProbeError = $bashProbeError
         platform     = [string][System.Environment]::OSVersion.VersionString
     }
 }
@@ -73,59 +105,32 @@ function Invoke-BashCommand {
         throw 'INVALID_PARAMS: command must be a non-empty string'
     }
 
-    $shell = [powershell]::Create()
-    try {
-        # Pass arguments positionally to avoid string concatenation / quoting bugs.
-        [void]$shell.AddScript('param($bash, $cmd) & $bash -lc $cmd 2>&1')
-        [void]$shell.AddArgument($bashPath)
-        [void]$shell.AddArgument($Command)
-
-        $async = $shell.BeginInvoke()
-        if (-not $async.AsyncWaitHandle.WaitOne($TimeoutMs)) {
-            try { $shell.Stop() } catch { }
-            try { $shell.Dispose() } catch { }
-            return [ordered]@{
-                ok    = $false
-                error = [ordered]@{ code = 'TIMEOUT'; message = "bash command timed out after ${TimeoutMs}ms" }
-            }
-        }
-
-        $output = $null
-        try { $output = $shell.EndInvoke($async) } catch { $output = $null }
-
-        $text = ''
-        if ($null -ne $output) { $text = ($output | Out-String -Width 4096) }
-
-        $truncated = $false
-        if ($text.Length -gt $MaxOutputChars) {
-            $original = $text.Length
-            $text = $text.Substring(0, $MaxOutputChars) + "`n...[truncated, original length $original]"
-            $truncated = $true
-        }
-
-        $errorText = ''
-        if ($shell.Streams.Error.Count -gt 0) {
-            $parts = @($shell.Streams.Error | ForEach-Object { $_.ToString() })
-            $errorText = ($parts -join "`n")
-        }
-
-        [ordered]@{
-            ok   = $true
-            data = [ordered]@{
-                output    = $text
-                errors    = $errorText
-                truncated = $truncated
-                bashPath  = $bashPath
-            }
-        }
-    }
-    catch {
-        [ordered]@{
+    # -c (not -lc): a login shell sources /etc/profile, whose side effects are
+    # unpredictable and were another source of "no output" reports.
+    $result = Invoke-NativeCapture -FilePath $bashPath -Arguments @('-c', $Command) -TimeoutMs $TimeoutMs
+    if ($result.exitCode -eq -2) {
+        return [ordered]@{
             ok    = $false
-            error = [ordered]@{ code = 'EXEC_FAILED'; message = $_.Exception.Message }
+            error = [ordered]@{ code = 'TIMEOUT'; message = "bash command timed out after ${TimeoutMs}ms" }
         }
     }
-    finally {
-        try { $shell.Dispose() } catch { }
+
+    $text = [string]$result.stdout
+    $truncated = $false
+    if ($text.Length -gt $MaxOutputChars) {
+        $original = $text.Length
+        $text = $text.Substring(0, $MaxOutputChars) + "`n...[truncated, original length $original]"
+        $truncated = $true
+    }
+
+    [ordered]@{
+        ok   = $true
+        data = [ordered]@{
+            output    = $text
+            errors    = [string]$result.stderr
+            exitCode  = [int]$result.exitCode
+            truncated = $truncated
+            bashPath  = $bashPath
+        }
     }
 }
