@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.32.0 · 最后更新：2026-12-02
+> 文档版本：v0.33.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -26,6 +26,7 @@
 | `docs/02-design/ARCHITECTURE-overview.md` | 整体架构：分层图、进程/线程模型、一次调用 11 步、三层安全、状态归属、扩展点 | v0.25.0 | ✅ |
 | `docs/02-design/DESIGN-modules.md` | 模块实现：13 core 模块 + 6 server + 12 PS 文件（职责/实现要点/陷阱） | v0.25.0 | ✅ |
 | `docs/02-design/TEST-PLAN-v0.25.0.md` | 当前测试方案：6 层策略、编号域（CL-039 重写）、73 能力覆盖矩阵、通过标准 | v0.25.0 | ✅ |
+| `docs/products/mcp-feature-list.md` | 功能清单：73 tools + 18 prompts + 14 resources 逐项说明（功能/技术方案/场景/用法）+ 传输模式对比 + 场景索引 | v0.33.0 | ✅ |
 | `docs/02-design/MCP-COMPLIANCE.md` | MCP 规范性对照：15 条规范的符合/不采纳判定、注册表缺陷复盘、评测设计 | v0.31.0 | ✅ |
 | `docs/02-design/INTERFACE-DEFINITION.md` | 接口定义：MCP 三面、envelope、10 个族契约、审批/门控状态机、句柄协议、31 码分组 | v0.31.0 | ✅ |
 | `docs/02-design/DATA-MODEL.md` | 数据模型：7 类内存实体（字段/键/TTL/并发）、审计 NDJSON、脱敏规则 | v0.31.0 | ✅ |

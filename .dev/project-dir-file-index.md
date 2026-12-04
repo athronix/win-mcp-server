@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.32.0
+> 最后更新：2026-12-02 · 版本 v0.33.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -234,6 +234,7 @@
 | `02-design/TEST-PLAN-v0.25.0.md` | Phase 2.3（当前全量：6 层策略 + 73 能力矩阵） | ✅ |
 | `02-design/ARCHITECTURE-overview.md` | Phase 2.2（整体架构：分层/进程模型/调用链/安全链） | ✅ |
 | `02-design/DESIGN-modules.md` | Phase 2.2（17 模块 + 6 server + PS 侧实现与陷阱） | ✅ |
+| `products/mcp-feature-list.md` | 产品功能清单：73 tools + 18 prompts + 14 resources 逐项（功能/实现/场景/用法）+ 传输模式 + 选型 | ✅ |
 | `02-design/MCP-COMPLIANCE.md` | Phase 2.2（mcp-builder 15 条规范逐项对照 + 不采纳理由 + 评测说明） | ✅ |
 | `02-design/INTERFACE-DEFINITION.md` | Phase 2.2.5（MCP 三面契约 / envelope / 族契约 / 状态机 / 句柄 / 错误码分组） | ✅ |
 | `02-design/DATA-MODEL.md` | Phase 2.2.4（7 类内存实体 / 审计 NDJSON / 脱敏规则 / 并发策略） | ✅ |
