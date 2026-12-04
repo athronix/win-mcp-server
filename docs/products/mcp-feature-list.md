@@ -47,15 +47,212 @@
 prompts 告诉你「怎么做」，resources 告诉你「别怎么做」，tools 才是「做」
 ```
 
+> 完整的使用流程、三层引导模型、以及"什么时候用 prompts 什么时候用 resources"，见 **§2**。
+
 **典型组合**：用户说"这台机器卡"→ Agent 取 `system-sop-1`（帮我看看机器状态）拿到排查顺序
 → 按顺序调 `system.info.get` / `resource.metrics.get` / `system.process.list`
 → 遇到不确定的边界时读 `win-mcp://handbooks/desktop`。
 
 ---
 
-## 二、传输模式
+## 二、使用流程与三层引导
 
-### 2.1 stdio（默认）
+### 2.1 先纠正一个常见误解：73 不是"一次看到的"
+
+**73 是 6 个 server 相加的结果，不是某一个 server 的 tools 数。**
+
+```
+win-mcp-system   13 ┐
+win-mcp-shell     4 │
+win-mcp-apps      8 ├── 6 个独立进程 = 6 个独立 MCP server
+win-mcp-resource  9 │   每个只挂自己域的工具
+win-mcp-desktop  18 │   客户端要连 6 次，才拼出 73
+win-mcp-browser  21 ┘
+```
+
+实测（同时起两个 HTTP 端口）：
+
+| server | `/health` 的 capabilities | `tools/list` | `prompts/list` | `resources/list` |
+|---|---|---|---|---|
+| `win-mcp-system`（:18740） | 13 | **13** | 3 | 2 |
+| `win-mcp-browser`（:18741） | 21 | **21** | 3 | 3 |
+
+所以"`POST /mcp tools/list` 只有 13 个"是**正确行为** —— 你连的是 system server。
+
+**为什么拆成 6 个**：
+
+| 理由 | 说明 |
+|---|---|
+| 策略隔离 | 桌面门控、路径白名单、命令黑名单各自独立，一个域的放宽不影响另一个 |
+| 审计边界 | 每个 server 一条审计链，出问题能定位到域 |
+| 启动成本 | 不用的时候不启动（browser 不连就不拉 CDP） |
+| 故障隔离 | PowerShell 桥崩了只影响一个域 |
+
+**代价**：没有跨域事务。`resource.cleanup.analyze` 给出的路径，不能直接喂给 `desktop` 的某个能力
+"一起提交" —— 每个域的审批、租户、审计都是独立的。
+
+**想要 73 个全看到**：在客户端里配 6 个 server 条目（每个一条 stdio 命令或一个 HTTP 端口），
+客户端会并行连、合并展示。按需接入更常见 —— 只做网页自动化就只连 browser。
+
+### 2.2 三层引导：三种面各自的"生效方式"
+
+很多人以为 prompts / resources 会"自动指挥"Agent。**不会。** 它们都是文本，
+区别只在**什么时候进入上下文**、**由谁触发**：
+
+| 层 | 载体 | 谁触发 | 进入上下文的时机 | 约束强度 |
+|---|---|---|---|---|
+| **第 1 层** | tool 的 `description` + `annotations` | 客户端自动 | 每次 `tools/list`（常驻） | 弱：一段描述 |
+| **第 2 层** | `resources`（SKILL.md / 能力清单 / 手册） | **Agent 主动** `resources/read` | 它觉得需要时 | 中：知识注入 |
+| **第 3 层** | `prompts`（SOP） | 用户/客户端显式选，或 Agent 判断"这任务匹配某个 SOP" | 显式 `prompts/get` | 强：给了确定性步骤 |
+
+```
+┌─────────────────────────────────────────────────────────┐
+│ 第 1 层（常驻）：tools/list 的 description                │
+│   "服务控制（L2）。关键服务会被拒。"                       │
+│   作用：告诉 Agent「有这个能力、大概干什么、风险几级」        │
+└───────────────────────┬─────────────────────────────────┘
+                        │ Agent 发现"这活儿我不熟"
+                        ▼
+┌─────────────────────────────────────────────────────────┐
+│ 第 2 层（按需）：resources/read                           │
+│   win-mcp://skills/system  → 能力速查 + SOP 目录 + 不要做  │
+│   win-mcp://handbooks/desktop → 门控/ref/等待的真实坑      │
+│   作用：把「领域知识 + 边界」塞进上下文                     │
+└───────────────────────┬─────────────────────────────────┘
+                        │ "知道有哪些步骤了，但顺序还不确定"
+                        ▼
+┌─────────────────────────────────────────────────────────┐
+│ 第 3 层（显式）：prompts/get                              │
+│   system-sop-1 → "1. info.get 2. metrics.get 3. ..."     │
+│   作用：给确定性步骤（点名具体 tool + 判据 + 停止条件）      │
+└─────────────────────────────────────────────────────────┘
+```
+
+**关键认知**：三层都不"强制"。真正强制的是 **L2/L3 审批**（系统层拦截）——
+prompt 说"先查日志再重启"，Agent 也可能直接重启；但 `service.control` 会停在审批点，
+用户能看到 impact 再决定。**软引导在前，硬拦截在后**。
+
+### 2.3 一次完整会话（真实调用序列）
+
+场景：用户说 **"这台机器最近很卡"**。
+
+```
+① 判断域
+   "卡" → 系统资源问题 → win-mcp-system + win-mcp-resource
+   （若涉及某个应用界面 → 再连 win-mcp-desktop）
+
+② 拿流程（第 3 层）
+   prompts/get { name: "system-sop-1", arguments: { target: "最近很卡" } }
+   ← "1) system.info.get 看 OS/内存/运行时长
+      2) resource.metrics.get 看 CPU/内存实时值
+      3) system.process.list top=10 看谁在吃资源
+      4) resource.disk.space 看是不是盘满了
+      若 CPU 正常但内存吃紧 → 查启动项；若盘满 → 转 resource-sop-1
+      本次目标：最近很卡"
+
+③ 按步骤查（L0，直接跑）
+   system.info.get {}                        → 内存 15.68GB / 可用 0.34GB
+   resource.metrics.get {}                   → cpu 44% / mem 87%
+   system.process.list { top: 10 }           → 前几名进程
+   resource.disk.space {}                    → C: 99% / 可用 2.03GB
+
+④ 形成判断
+   内存吃紧 + C 盘 99% → 两个问题：先清盘（低风险、见效快）
+
+⑤ 转域：连 win-mcp-resource，取 resource-sop-1
+   分析（L0）→ 给用户看
+   resource.cleanup.analyze {}               → totalMB: 3421，逐项列出
+   "能清 3.4GB，主要是用户 temp 和浏览器缓存。要清吗？"
+
+⑥ 执行（L2，必然停）
+   resource.cleanup.execute { olderThanMinutes: 1440, maxDelete: 2000 }
+   ← { ok: false, risk: "L2",
+       approval: { approvalId: "apr_xxx", impact: [...],
+                   resumeHint: "确认后以 __approvalId 重发完全相同的请求" },
+       error: { code: "APPROVAL_REQUIRED" } }
+
+⑦ 用户点同意 → 同参数 + 凭证重发
+   resource.cleanup.execute { olderThanMinutes: 1440, maxDelete: 2000,
+                              __approvalId: "apr_xxx" }
+   ← { ok: true, data: { deleted: 1832, freedMB: 3390 }, effectState: "committed" }
+
+⑧ 复查 + 汇报
+   resource.disk.space {}                    → C: 95% / 可用 5.4GB
+   "清了 3.4GB，C 盘从 99% 降到 95%。内存仍偏紧，要查启动项吗？"
+```
+
+整条链路里：
+
+- **prompt** 只在 ② 和 ⑤ 各用一次 —— 用来**确定顺序**，不是每步都读
+- **resource** 在 ⑤ 之前可能读一次 `skills/resource`（确认"只清用户 temp"这条边界）
+- **tools** 被调了 8 次
+- **审批** 卡在 ⑥，这是唯一"硬停"
+
+### 2.4 什么时候用 prompts，什么时候用 resources
+
+| 你的处境 | 用 | 为什么 |
+|---|---|---|
+| "这任务我该按什么顺序做？" | **prompt** | SOP 给了步骤 + 判据 + 停止条件 |
+| "我能做什么？有哪些能力？" | **resource**（`capabilities`） | 一份 JSON 列全，含风险等级 |
+| "这么做会不会被拒？有什么坑？" | **resource**（`skills`/`handbooks`） | 手册里有"不要做"和真实踩坑 |
+| "报错了，`USER_CONTROL` 是什么意思？" | **resource**（`handbooks/desktop`） | 错误码语义 + 该怎么反应 |
+| 客户端有 `/` 命令或 skill 选择器 | **prompt** | 用户显式触发的标准入口 |
+| Agent 自己判断"这像是一个标准流程" | **prompt** | 先 `prompts/list` 看名字匹配不匹配 |
+| **客户端不支持 prompts** | **resource** | `skills/<server>` 里有同样的 SOP 正文 |
+
+**一句话规则**：
+
+```
+不知道顺序 → prompt；不知道边界 → resource；已知做法 → 直接 tools
+```
+
+### 2.5 客户端的现实差异（为什么要两条通道）
+
+| 客户端类型 | tools | prompts | resources | 实际靠什么引导 |
+|---|---|---|---|---|
+| WorkBuddy / Claude Desktop | ✅ | ✅（可显式选） | ✅ | 三者都用 |
+| 多数 CLI / 自研客户端 | ✅ | ❌ | 部分 | 只有 description + resources |
+| 只做 function calling 的框架 | ✅ | ❌ | ❌ | **只有 tool description** |
+
+所以本项目**同一份 SOP 发布两次**：一次作为 `prompts`，一次原样留在 `resources` 的 SKILL.md 里。
+不是冗余 —— 是适配不同客户端的支持度。**Agent 拿不到 prompts 时，读 SKILL.md 效果一样。**
+
+这也是为什么 `SKILL.md` 的写法很"硬"（"必须/不要/出现 X 才继续"），
+而不是泛泛的"建议先查询"—— 它要在没有 prompt 通道时独立承担引导职责。
+
+### 2.6 prompts 为什么"能"引导 Agent
+
+因为 SOP 不是建议，是**可执行规格**：
+
+| 特征 | 例子 |
+|---|---|
+| **点名工具**（不是"查一下服务"） | `system.service.list { filter }` → 失败才 `eventlog.query` |
+| **带判据** | "若 `startType` 是 `Disabled` → 先改启动类型，别急着重启" |
+| **带停止条件** | "`USER_CONTROL` → 停下来问用户，不要重试" |
+| **带降级路径** | "没有 bash → 退回 `shell.cmd.invoke`" |
+| **工具名真实存在** | `verify:skills` 的 S2 会校验 SOP 里提到的每个工具都在实现里 |
+
+反例（无效 SOP）："请检查系统状态并修复问题"—— Agent 只能靠猜，猜错就乱调工具。
+
+### 2.7 编排的边界：谁能"组合"什么
+
+| 能组合 | 怎么组合 |
+|---|---|
+| 同一 server 内多个 tools | 直接串（prompt 就是这么写的） |
+| 跨 server 的 tools | Agent 自己串（客户端要同时连两个 server） |
+| tools + prompts + resources | 同一连接内自由组合 |
+
+| 不能组合 | 原因 |
+|---|---|
+| 跨 server 事务（一起成功/一起回滚） | 每个 server 独立进程、独立审批与审计 |
+| 用一个 server 的 `approvalId` 去调另一个 | 凭证绑在各自进程的 `ApprovalStore` 里 |
+| 让 prompt 自动执行 | prompt 只返回文本，执行仍是 Agent 的事 |
+
+---
+
+## 三、传输模式
+
+### 3.1 stdio（默认）
 
 不设任何环境变量时，server 用 stdio：一个进程、一根管道、NDJSON 请求/响应。
 
@@ -65,7 +262,7 @@ node packages/servers/dist/system/bin.js        # 直接跑，stderr 打日志�
 
 适合：**WorkBuddy / Claude Code / Cursor 这类本地客户端**。它们本来就以子进程方式拉起 server。
 
-### 2.2 streamable HTTP（可选，实测可用）
+### 3.2 streamable HTTP（可选，实测可用）
 
 设 `WIN_MCP_HTTP_PORT` 即切到单端口 HTTP：
 
@@ -96,7 +293,7 @@ GET  /mcp  → 405 method_not_allowed
 GET  /nope → 404 not_found
 ```
 
-### 2.3 怎么选
+### 3.3 怎么选
 
 | 场景 | 选 | 理由 |
 |---|---|---|
@@ -105,7 +302,7 @@ GET  /nope → 404 not_found
 | 需要给外部探活/监控 | **HTTP** | `/health` 可以直接被探针轮询 |
 | 远程机器 | HTTP + 隧道（**不要** `allowRemote`） | 见下面的安全边界 |
 
-### 2.4 安全边界（重要）
+### 3.4 安全边界（重要）
 
 - **默认只绑 `localhost`**。绑非回环地址会直接抛 `NON_LOOPBACK_BIND`，除非显式 `allowRemote: true`
 - **没有内置鉴权**。`allowRemote: true` 只关掉地址校验，不提供认证 —— 远程访问必须自己套 SSH 隧道或反代鉴权
@@ -114,9 +311,9 @@ GET  /nope → 404 not_found
 
 ---
 
-## 三、共同契约（73 个 tool 都遵守）
+## 四、共同契约（73 个 tool 都遵守）
 
-### 3.1 返回包装
+### 4.1 返回包装
 
 ```ts
 {
@@ -130,7 +327,7 @@ GET  /nope → 404 not_found
 }
 ```
 
-### 3.2 风险等级与审批
+### 4.2 风险等级与审批
 
 | 等级 | 含义 | 默认行为 |
 |---|---|---|
@@ -142,7 +339,7 @@ GET  /nope → 404 not_found
 审批凭证：`sha256(canonicalJson(params))` 绑定，TTL 120s，一次性。
 **改一个字符就失效**（`APPROVAL_MISMATCH`）。
 
-### 3.3 错误码（34 个，按语义分组）
+### 4.3 错误码（34 个，按语义分组）
 
 | 组 | 码 |
 |---|---|
@@ -157,9 +354,9 @@ GET  /nope → 404 not_found
 
 ---
 
-## 四、tools（73 个）
+## 五、tools（73 个）
 
-### 4.0 读法
+### 5.0 读法
 
 每项四段：
 
@@ -172,7 +369,7 @@ GET  /nope → 404 not_found
 
 ---
 
-### 4.1 win-system（13 项）
+### 5.1 win-system（13 项）
 
 #### `system.info.get` · 系统概览 · L0
 - **功能**：OS 版本、CPU、内存、机型、运行时长、当前会话是否提权。
@@ -254,7 +451,7 @@ GET  /nope → 404 not_found
 
 ---
 
-### 4.2 win-shell（4 项）
+### 5.2 win-shell（4 项）
 
 > 这一组的关键不是"能执行命令"，而是**执行前先判级**。
 
@@ -284,7 +481,7 @@ GET  /nope → 404 not_found
 
 ---
 
-### 4.3 win-apps（8 项）
+### 5.3 win-apps（8 项）
 
 > winget 系列默认走**计划式**（先 plan 再 apply），因为装卸是不可逆的重操作。
 
@@ -338,7 +535,7 @@ GET  /nope → 404 not_found
 
 ---
 
-### 4.4 win-resource（9 项）
+### 5.4 win-resource（9 项）
 
 #### `resource.metrics.get` · 资源指标 · L0
 - **功能**：CPU / 内存 / 磁盘 IO / 网络吞吐的当前值。
@@ -394,7 +591,7 @@ GET  /nope → 404 not_found
 - **场景**：找该回滚到哪个点。
 - **用法**：`{ maxItems: 10 }` → `{ items: [{ snapshotId, createdAt, itemCount }] }`。
 
-### 4.5 win-desktop（18 项）
+### 5.5 win-desktop（18 项）
 
 > 这一组是"看屏幕、动鼠标"的域。**优先级顺序**：语义动作（UIA）> 键鼠注入 > 坐标点击。
 > 门控与租约的细节见 `skills/win-desktop/HANDBOOK.md`。
@@ -512,7 +709,7 @@ GET  /nope → 404 not_found
 
 ---
 
-### 4.6 win-browser（21 项）
+### 5.6 win-browser（21 项）
 
 > 两条路：**书签/配置**走文件系统（不需要浏览器在跑）；**页面操作**走 CDP（需要调试端口）。
 > 多 tab / iframe / 上传下载的坑见 `skills/win-browser/HANDBOOK.md`。
@@ -647,9 +844,9 @@ GET  /nope → 404 not_found
 - **用法**：`{ expression: "document.querySelectorAll('a').length" }` → 人工确认 → `{ value }`。
   - **优先别用它**：取文本用 `act { action: "getText" }`，取值用 `getValue`。
 
-## 五、prompts（18 个）
+## 六、prompts（18 个）
 
-### 5.1 它们是什么
+### 6.1 它们是什么
 
 **从 `SKILL.md` 的 `## SOP` 小节自动拆出来的流程模板**。
 每个 prompt = 一段"这类任务该按什么顺序做、每步查什么、什么情况停下来"。
@@ -668,7 +865,7 @@ GET  /nope → 404 not_found
 
 **它不是模板引擎**：内容在注册时从手册现算，改了 SKILL.md 就会跟着变。
 
-### 5.2 逐个说明
+### 6.2 逐个说明
 
 #### `system-sop-1` · 帮我看看机器状态
 - **引导什么**：`system.info.get` → `resource.metrics.get` → `system.process.list` → 判断"是资源问题还是硬件/系统问题"。
@@ -762,9 +959,9 @@ GET  /nope → 404 not_found
 
 ---
 
-## 六、resources（14 个）
+## 七、resources（14 个）
 
-### 6.1 三类 URI
+### 7.1 三类 URI
 
 | URI 模式 | 数量 | 内容 | 类型 |
 |---|---|---|---|
@@ -775,7 +972,7 @@ GET  /nope → 404 not_found
 > 为什么每个 server 都有一份 `capabilities`：客户端通常只加载**当前 server** 的资源，
 > 能不能自己发现"这台机器上有哪些能力"，取决于这份清单在不在。
 
-### 6.2 逐个说明
+### 7.2 逐个说明
 
 #### `win-mcp://skills/system` · win-system 手册（约 1.6 KB）
 - **内容**：13 个能力速查表、3 个 SOP、3 条"不要做"（别改 HKLM 关键键、别试探系统进程、restore 是 L2+destructive）。
@@ -841,7 +1038,7 @@ GET  /nope → 404 not_found
 
 ---
 
-## 七、场景索引（我想做 X）
+## 八、场景索引（我想做 X）
 
 | 我想… | 先读 | 用哪些 tool | 配套 prompt |
 |---|---|---|---|
@@ -864,7 +1061,7 @@ GET  /nope → 404 not_found
 
 ---
 
-## 八、限制与边界
+## 九、限制与边界
 
 | 限制 | 影响 | 规避 |
 |---|---|---|
@@ -880,7 +1077,7 @@ GET  /nope → 404 not_found
 
 ---
 
-## 九、怎么验证这份清单
+## 十、怎么验证这份清单
 
 ```bash
 npm run surface      # 真实协议列出 6 个 server 的 tools / prompts / resources

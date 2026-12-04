@@ -6,7 +6,8 @@
 
 | 项 | 内容 |
 |---|---|
-| 新增 | docs/products/mcp-feature-list.md：894 行 / 约 3.1 万字，73 tools + 18 prompts + 14 resources 逐项（功能/实现/场景/用法） |
+| 新增 | docs/products/mcp-feature-list.md：1090 行 / 约 3.4 万字，73 tools + 18 prompts + 14 resources 逐项（功能/实现/场景/用法） |
+| 补充 | §2 使用流程与三层引导：为何单个 server 只 13 个（73=6 个相加，实测 system 13 / browser 21）、三层引导模型（description→resources→prompts，均不强制）、一次完整会话的 8 步 trace、prompts vs resources 选择表、客户端支持度差异、SOP 为何有效、跨 server 不能组合什么 |
 | 关键概念 | tools 是"做"、prompts 是"怎么做"、resources 是"别怎么做"；含 18+14 项的"什么时候用/怎么调" |
 | 传输 | 实测 streamable HTTP：/health 全字段、POST /mcp initialize+tools/list 200、GET /mcp 405、未知路径 404；默认回环绑定、无鉴权、无状态 |
 | 顺带修 | check 脚本不含 build → 改源码后冒烟跑旧 dist（dist VERSION 还 0.30.0，/health 报旧版本）。现 check 首步 npm run build |
