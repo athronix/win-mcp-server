@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.35.0
+> 最后更新：2026-12-02 · 版本 v0.36.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -18,6 +18,7 @@
 | `docs/` | DDD 文档：01-investigation / 02-design / 03-verification / 04-peripherals / 05-delivery / changes |
 | `packages/core/` | `@win-mcp/core` 共享底座（库，不是第 7 个 server） |
 | `packages/servers/` | `@win-mcp/servers`：6 个业务 server，各自独立 bin 入口 |
+| `bin/` | 运维命令（`winmcp-ctl` 入口 + 共用工具） |
 | `scripts/` | 冒烟脚本（11 个 .mjs）+ 冒烟用靶子/工具（4 个 .ps1） |
 | `skills/` | 6 个场景手册（CL-009 交付物） |
 | `.env.example` | 9 个 WIN_MCP_* 变量的模板（.env 本身已 gitignore） | CL-047 |
@@ -169,6 +170,12 @@
 | `browser-eval-guard.test.ts` | 8 | eval 敏感 API 拦截 / 误伤边界 / 扫描上限（CL-036） |
 | `browser-fs.test.ts` | 29 | 路径策略 + 内容校验 + 压缩包/RTLO 扫描 + 下载识别 |
 
+## `bin/`（1 个命令 + 1 个共用模块）
+
+| 文件 | 用途 | 引入 |
+|---|---|---|
+| `bin/winmcp-ctl.mjs` | `winmcp-ctl` 入口：install/uninstall/start/stop/restart/status/logs/token/env/url/update/help 路由 + 输出格式化 | CL-048 |
+| `bin/ctl-shared.mjs` | ctl 共用：路径（`~/.win-mcp/`）、state.json、日志 tail、`.env` 读写（tmp+rename）、进程（isAlive / taskkill 树）、`/health` 探测 | CL-048 |
 ## `scripts/`
 
 | 文件 | 用途 |
@@ -237,6 +244,7 @@
 | `02-design/TEST-PLAN-v0.25.0.md` | Phase 2.3（当前全量：6 层策略 + 73 能力矩阵） | ✅ |
 | `02-design/ARCHITECTURE-overview.md` | Phase 2.2（整体架构：分层/进程模型/调用链/安全链） | ✅ |
 | `02-design/DESIGN-modules.md` | Phase 2.2（17 模块 + 6 server + PS 侧实现与陷阱） | ✅ |
+| `deploy/deploy.md` | 部署与运维：install/start/status/logs/token/env/url/update/uninstall + 排障 | ✅ |
 | `products/mcp-feature-list.md` | 产品功能清单：73 tools + 18 prompts + 14 resources 逐项（功能/实现/场景/用法）+ 传输模式 + 选型 | ✅ |
 | `02-design/MCP-COMPLIANCE.md` | Phase 2.2（mcp-builder 15 条规范逐项对照 + 不采纳理由 + 评测说明） | ✅ |
 | `02-design/INTERFACE-DEFINITION.md` | Phase 2.2.5（MCP 三面契约 / envelope / 族契约 / 状态机 / 句柄 / 错误码分组） | ✅ |
@@ -262,6 +270,7 @@
 | `05-delivery/RELEASE-v0.33.0.md` | Phase 7（功能清单文档） | ✅ |
 | `05-delivery/RELEASE-v0.34.0.md` | Phase 7（远端接入） | ✅ |
 | `05-delivery/RELEASE-v0.35.0.md` | Phase 7（配置集中到 .env） | ✅ |
+| `05-delivery/RELEASE-v0.36.0.md` | Phase 7（运维命令套件） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -284,6 +293,7 @@
 | `changes/CL-045.md` | Phase 7（功能清单 mcp-feature-list + 使用流程章节） | ✅ |
 | `changes/CL-046.md` | Phase 7（远端接入：host/allowRemote/token，fail-closed） | ✅ |
 | `changes/CL-047.md` | Phase 7（配置集中到 .env） | ✅ |
+| `changes/CL-048.md` | Phase 7（运维命令套件 winmcp-ctl + deploy.md） | ✅ |
 
 ## 索引自检（每次提交前）
 

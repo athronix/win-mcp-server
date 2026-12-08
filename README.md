@@ -27,6 +27,9 @@ npm install
 npm run build
 
 
+# 运维：winmcp-ctl 管安装/启动/状态/日志/升级（见 docs/deploy/deploy.md）
+npm run ctl -- help
+
 # 配置：所有 WIN_MCP_* 变量放 .env（已 gitignore），不要散在系统环境变量里
 cp .env.example .env
 npm test                  # 451 条单元/集成测试（含真机 AST）

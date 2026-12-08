@@ -1,6 +1,6 @@
 {
   "name": "win-mcp-servers",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "private": true,
   "type": "module",
   "description": "Windows 系统/软件/浏览器/桌面/资源/命令通道 MCP server 套件（6 server + 1 共享底座）",
@@ -34,12 +34,16 @@
     "smoke:lanes": "node scripts/smoke-lanes.mjs",
     "surface": "node scripts/list-surface.mjs",
     "acceptance": "node scripts/acceptance/system.mjs && node scripts/acceptance/shell-apps-resource.mjs && node scripts/acceptance/desktop-browser.mjs && node scripts/acceptance/guidance.mjs",
-    "check:gui": "npm run smoke:desktop && npm run smoke:uia-events && npm run smoke:recorder && npm run smoke:plan && npm run smoke:tune"
+    "check:gui": "npm run smoke:desktop && npm run smoke:uia-events && npm run smoke:recorder && npm run smoke:plan && npm run smoke:tune",
+    "ctl": "node bin/winmcp-ctl.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^2.1.9",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
+  },
+  "bin": {
+    "winmcp-ctl": "bin/winmcp-ctl.mjs"
   }
 }

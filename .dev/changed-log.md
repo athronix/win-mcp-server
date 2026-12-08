@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-048 运维命令套件 winmcp-ctl（v0.36.0）
+
+| 项 | 内容 |
+|---|---|
+| 新增 | bin/winmcp-ctl.mjs（12 命令路由）+ bin/ctl-shared.mjs（零依赖工具）+ docs/deploy/deploy.md |
+| 命令 | install / uninstall / start / restart / stop / status / logs / token / env / url / update / help |
+| 关键取舍 | 只管 HTTP 常驻；数据放 ~/.win-mcp（对齐 CL-047 的 .env 路径）；端口=base+序号；复用 CL-046 fail-closed |
+| update | 只查不装；404 回退查 tags（项目用 tag 发版，Release 是后补的） |
+| 实测 | 12 命令全部符合预期（含 token 掩码、日志 tail、tag 回退、死进程自愈）；测后清理 ~/.win-mcp |
+| 顺带修 | verify-index 的 SEARCH_ROOTS 缺 bin → bin/ 文件登记被误报 dangling |
+
 ## CL-047 配置集中到 .env（v0.35.0）
 
 | 项 | 内容 |

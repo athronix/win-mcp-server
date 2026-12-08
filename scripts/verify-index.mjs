@@ -145,7 +145,7 @@ const knownBasenames = new Set(
     ...walk('examples', () => true),
   ].map((rel) => path.posix.basename(rel)),
 );
-const SEARCH_ROOTS = ['', 'packages/core/src', 'packages/servers/src', 'packages/core/ps', 'scripts', 'docs', 'examples', 'packages'];
+const SEARCH_ROOTS = ['', 'packages/core/src', 'packages/servers/src', 'packages/core/ps', 'scripts', 'bin', 'docs', 'examples', 'packages'];
 const dangling = [];
 for (const ref of refs) {
   if (ref.includes('*') || ref.includes('…')) continue;
