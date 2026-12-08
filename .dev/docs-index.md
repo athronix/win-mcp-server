@@ -1,6 +1,6 @@
 # 文档索引
 
-> 文档版本：v0.34.0 · 最后更新：2026-12-02
+> 文档版本：v0.35.0 · 最后更新：2026-12-02
 > 规则：文档是代码行为的唯一来源；代码与文档不符即缺陷（NFR-6）。
 > 结构：按 DDD 七阶段组织。Phase 3（实现）与 Phase 5（迭代）不单独出文档，
 > 由 `docs/changes/CL-*.md` 承载 —— 映射见对应小节。
@@ -30,7 +30,7 @@
 | `docs/02-design/MCP-COMPLIANCE.md` | MCP 规范性对照：15 条规范的符合/不采纳判定、注册表缺陷复盘、评测设计 | v0.31.0 | ✅ |
 | `docs/02-design/INTERFACE-DEFINITION.md` | 接口定义：MCP 三面、envelope、10 个族契约、审批/门控状态机、句柄协议、31 码分组 | v0.31.0 | ✅ |
 | `docs/02-design/DATA-MODEL.md` | 数据模型：7 类内存实体（字段/键/TTL/并发）、审计 NDJSON、脱敏规则 | v0.31.0 | ✅ |
-| `docs/02-design/TEST-CASES.md` | 用例清单：442 条逐条（8 域分组，脚本生成） | v0.31.0 | ✅ |
+| `docs/02-design/TEST-CASES.md` | 用例清单：451 条逐条（8 域分组，脚本生成） | v0.31.0 | ✅ |
 
 ## Phase 3 实现
 
@@ -39,7 +39,7 @@
 
 | 承载文档 | 范围 |
 |---|---|
-| `docs/changes/CL-003.md` … `CL-046.md` | 39 份实现记录（详见下方 Phase 7 表） |
+| `docs/changes/CL-003.md` … `CL-047.md` | 40 份实现记录（详见下方 Phase 7 表） |
 
 ## Phase 4 验证
 
@@ -49,7 +49,7 @@
 | `docs/03-verification/TEST-REPORT-cl002.md` | 139 测试 + 6 桥冒烟、bridge 覆盖率 84.4%、4 个缺陷、与 fallback 对比 | v0.2.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-v0.21.0.md` | v0.21.0 基线：393 测试、5+5 冒烟、12 项历史缺陷 | v0.21.0 | ✅ |
 | `docs/03-verification/TEST-REPORT-v0.25.0.md` | **当前基线**：405 测试 + 5+5 冒烟（564 断言）、73 能力覆盖矩阵、14 项 B 档明细 | v0.25.0 | ✅ |
-| `docs/03-verification/TEST-REPORT-v0.28.0.md` | **当前基线**：442 测试 / 102 headless / 77 GUI + 门禁拦截记录 | v0.28.0 | ✅ |
+| `docs/03-verification/TEST-REPORT-v0.28.0.md` | **当前基线**：451 测试 / 102 headless / 77 GUI + 门禁拦截记录 | v0.28.0 | ✅ |
 | `docs/03-verification/ACCEPTANCE-REPORT-v0.31.0.md` | 逐项验收：73 tools + 18 prompts + 14 resources（120 断言）+ 3 个接缝缺陷与修复 | v0.31.0 | ✅ |
 | `docs/03-verification/IMPROVEMENT-PROPOSALS-v0.25.0.md` | 10 条改进建议（**全部已完成**，顶部有实施状态表；正文保留原始分析与方案） | v0.25.0 | ✅ |
 
@@ -60,7 +60,7 @@
 
 | 承载文档 | 数量 |
 |---|---|
-| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 39 份 |
+| `docs/changes/*.md` 的「踩坑」「缺陷」「边界」小节 | 40 份 |
 
 ## Phase 6 配套
 
@@ -89,7 +89,8 @@
 | `docs/05-delivery/RELEASE-v0.31.0.md` | 发版说明：逐项验收 + 接缝修复 | ✅ |
 | `docs/05-delivery/RELEASE-v0.32.0.md` | 发版说明：Git-Bash / winget 修复 | ✅ |
 | `docs/05-delivery/RELEASE-v0.33.0.md` | 发版说明：功能清单文档 | ✅ |
-| `docs/05-delivery/RELEASE-v0.34.0.md` | 发版说明：远端接入（host/token，fail-closed） | ✅ |
+| `docs/05-delivery/RELEASE-v0.34.0.md` | 发版说明：远端接入 | ✅ |
+| `docs/05-delivery/RELEASE-v0.35.0.md` | 发版说明：配置集中到 .env | ✅ |
 
 ### CL 级
 
@@ -128,6 +129,7 @@
 | `docs/changes/CL-037-038.md` | 能力层契约冒烟（73 元数据 + 23 调用）+ 桥分道（lane 懒启动） | ✅ |
 | `docs/changes/CL-039.md` | 门禁 I3 精确化（同名要求路径）+ 430 条用例编号统一 + CI | ✅ |
 | `docs/changes/CL-040.md` | 错误码 26→31（`FS_*`）+ 审计落盘（默认关）+ 两份深度手册 | ✅ |
+| `docs/changes/CL-047.md` | 配置集中到 .env：查找优先级、系统变量优先、敏感项日志脱敏、9 条测试 | ✅ |
 | `docs/changes/CL-046.md` | 远端接入：可配 host + Bearer token（fail-closed），含三场景实测 | ✅ |
 | `docs/changes/CL-045.md` | 功能清单 mcp-feature-list（73+18+14 逐项）+ 使用流程与三层引导 | ✅ |
 | `docs/changes/CL-044.md` | 修正误判：Git-Bash 探测（注册表/反推/扫盘）+ 原生程序输出捕获（.NET Process） | ✅ |
@@ -167,5 +169,6 @@
 | 2026-12-02 | 新增 CL-039/040 + RELEASE-v0.28.0 | 门禁精确化 + 编号统一 + CI；错误码细分 + 审计落盘 + 深度手册（6 条 IP 合并一版） |
 | 2026-12-02 | 新增 CL-037-038 + RELEASE-v0.27.0 | IP-2 能力层契约冒烟 + IP-3 桥分道 |
 | 2026-12-02 | 新增 CL-035/036 + RELEASE-v0.26.0 | IP-1 skills 协议出口 + IP-4 eval 内容护栏 |
-| 2026-12-02 | 新增 6 类文档 + CL-034 | 全面 review：产品/功能/架构/模块实现/测试方案/验证报告/改进建议，skills 补到 73/73 | 2026-12-08 | 新增 CL-045/046 + RELEASE-v0.33/34.0 | 功能清单（73+18+14 逐项 + 三层引导）；远端接入（host/token，缺 token 拒绝启动） |
+| 2026-12-02 | 新增 6 类文档 + CL-034 | 全面 review：产品/功能/架构/模块实现/测试方案/验证报告/改进建议，skills 补到 73/73 | 2026-12-08 | 新增 CL-047 + RELEASE-v0.35.0 | 配置集中到 .env（查找优先级/系统变量优先/日志脱敏） |
+| 2026-12-08 | 新增 CL-045/046 + RELEASE-v0.33/34.0 | 功能清单（73+18+14 逐项 + 三层引导）；远端接入（host/token，缺 token 拒绝启动） |
 |

@@ -319,6 +319,10 @@ GET  /nope → 404 not_found
 | **反向代理 + 鉴权** | 反代（Caddy/Nginx）加 HTTPS 与鉴权，后端 `localhost` | 高：TLS 与认证都在反代 | 需要域名与多用户 |
 
 **直接绑 `0.0.0.0` 是最差选择** —— 即使有 token，明文 HTTP 也会在链路上泄露凭证。
+**这些变量放哪**：写进 `.env`（`cp .env.example .env`），不要散在系统环境变量里。
+加载顺序 `WIN_MCP_ENV_FILE` → `<cwd>/.env` → 项目根 → `~/.win-mcp/.env`，**系统环境变量优先**（临时覆盖仍有效）。
+`.env` 已 gitignore；`WIN_MCP_HTTP_TOKEN` / `WIN_MCP_AUDIT_SECRET` 在日志里只报长度。详见 `DEPLOYMENT-GUIDE.md` 4.7。
+
 
 实测（`WIN_MCP_HTTP_HOST=192.168.1.252`）：
 
@@ -1104,7 +1108,7 @@ GET  /nope → 404 not_found
 ```bash
 npm run surface      # 真实协议列出 6 个 server 的 tools / prompts / resources
 npm run acceptance   # 逐项验收（120 条断言，需真实桌面）
-npm test             # 442 条单元/集成
+npm test             # 451 条单元/集成
 npm run check        # 全部门禁
 ```
 

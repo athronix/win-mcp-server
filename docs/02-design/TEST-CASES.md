@@ -1,6 +1,6 @@
 # 测试用例清单（TEST-CASES）
 
-> 版本 v0.34.0 · 2026-12-08 · DDD Phase 2.3
+> 版本 v0.35.0 · 2026-12-08 · DDD Phase 2.3
 > 由测试文件自动生成（`it('<编号> <标题>')`），与 `npm test` 的用例一一对应。
 > 编号规则见 `TEST-PLAN-v0.25.0.md` §2；分组理由（为什么这样分）见 §3。
 > 真机冒烟的用例（`RR`/`BF`/`SK`/`API`/`LN`）不在本表 —— 它们需要干净桌面，清单在各自脚本里。
@@ -265,7 +265,7 @@
 | `REC-029` | list 返回概要而不是完整动作（避免大对象被反复序列化） | `recorder.test.ts` |
 | `REC-030` | remove 可显式删除 | `recorder.test.ts` |
 
-## core · 新增组件（26 条）
+## core · 新增组件（35 条）
 
 | 编号 | 用例 | 文件 |
 |---|---|---|
@@ -295,6 +295,15 @@
 | `AUD-005` | 落盘失败只降级不抛错（路径是目录） | `audit-file.test.ts` |
 | `AUD-006` | verifyFile 容忍空文件与不存在的文件 | `audit-file.test.ts` |
 | `AUD-007` | 尾部损坏时不接旧链（从新链开始，且说明原因） | `audit-file.test.ts` |
+| `ENV-001` | 解析 KEY=VALUE、空行与 # 注释 | `env.test.ts` |
+| `ENV-002` | 支持 export 前缀与两侧引号 | `env.test.ts` |
+| `ENV-003` | 双引号内的 \\n 转义生效，单引号内保持原样 | `env.test.ts` |
+| `ENV-004` | 未加引号时行尾 " #" 之后是注释 | `env.test.ts` |
+| `ENV-005` | 非法行被跳过（无等号、键名不合法） | `env.test.ts` |
+| `ENV-006` | loadDotEnv 写入 process.env，但不覆盖已存在的值 | `env.test.ts` |
+| `ENV-007` | 文件不存在时返回 loaded=false，不抛错 | `env.test.ts` |
+| `ENV-008` | findEnvFile 优先使用 WIN_MCP_ENV_FILE 指定的路径 | `env.test.ts` |
+| `ENV-009` | 日志描述敏感键时只给长度，不泄露值 | `env.test.ts` |
 
 ## servers · system / shell（24 条）
 
@@ -489,4 +498,4 @@
 
 ---
 
-**合计 442 条单元/集成用例**（真机冒烟另计：desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 / api 11 / skills 9 / lanes 6 / acceptance 120）。
+**合计 451 条单元/集成用例**（真机冒烟另计：desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 / api 11 / skills 9 / lanes 6 / acceptance 120）。

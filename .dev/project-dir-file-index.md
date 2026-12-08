@@ -1,6 +1,6 @@
 # 项目目录与文件索引
 
-> 最后更新：2026-12-02 · 版本 v0.34.0
+> 最后更新：2026-12-02 · 版本 v0.35.0
 > 维护规则：任何源文件/脚本/测试/文档的新增或删除，必须在本文件登记（DDD 原则 5）。
 > 校验方式：逐目录 `ls` 与本文条目比对，条目数与 `vitest` 输出必须一致。
 
@@ -20,6 +20,7 @@
 | `packages/servers/` | `@win-mcp/servers`：6 个业务 server，各自独立 bin 入口 |
 | `scripts/` | 冒烟脚本（11 个 .mjs）+ 冒烟用靶子/工具（4 个 .ps1） |
 | `skills/` | 6 个场景手册（CL-009 交付物） |
+| `.env.example` | 9 个 WIN_MCP_* 变量的模板（.env 本身已 gitignore） | CL-047 |
 | `evaluations/win-mcp-system.xml` | MCP 能力评测 10 题（只读、稳定、可验证；mcp-builder Phase 4） | CL-042 |
 | `examples/` | 演示 server 与客户端接入配置 |
 
@@ -46,6 +47,7 @@
 | `classify/command.ts` | `analyzeCommand()` 判级主流程 | FR-102 |
 | `policy/glob.ts` | glob / 路径抽取 / 命令识别 | FR-103 |
 | `policy/defaults.ts` | 默认红线 + `mergePolicy`（数组并集） | FR-103 |
+| `config/env.ts` | `.env` 集中配置（CL-047）：查找优先级、解析、不覆盖系统值、日志脱敏 | CL-047 |
 | `policy/registry-path.ts` | 注册表路径归一化（策略侧，与 PS 侧规则一致；CL-043） | CL-043 |
 | `policy/engine.ts` | `PolicyEngine.evaluate()`（7 步 + 3b/4b/4c） | FR-103 |
 | `approval/hash.ts` | `canonicalJson` + `hashParams` | FR-104 |
@@ -102,7 +104,7 @@
 | `uia-event-agent.ps1` | STA + `Application.Run()` 事件代理；行协议 `READY｜` / `EVT｜` / `DONE｜` |
 | `uia-record-agent.ps1` | 低级钩子录制代理；只记坐标 + `WindowFromPoint`，语义由 Node 侧异步反查 |
 
-## `packages/core/tests/`（21 文件 / 271 条）
+## `packages/core/tests/`（22 文件 / 280 条）
 
 | 文件 | 条数 | 覆盖 |
 |---|---|---|
@@ -123,6 +125,7 @@
 | `desktop-indicator.test.ts` | 10 | 指示器生命周期（失败不影响门控） |
 | `plan.test.ts` | 14 | planId 指纹 / 一次性 / TTL / LRU |
 | `uia-events.test.ts` | 9 | 事件行协议 / property 快速路径 |
+| `env.test.ts` | 9 | `.env` 解析 / 不覆盖系统值 / 敏感键脱敏（CL-047） |
 | `audit-file.test.ts` | 7 | 审计落盘：续接 / 篡改定位 / 降级 / 尾部损坏（CL-040） |
 | `lane-router.test.ts` | 6 | 桥分道路由 / 懒启动 / 并发不阻塞 / 桌面分道规则（CL-038） |
 | `skills-surface.test.ts` | 13 | SOP 解析 / 目录加载 / 能力清单 / 注册（CL-035） |
@@ -258,6 +261,7 @@
 | `05-delivery/RELEASE-v0.32.0.md` | Phase 7（Git-Bash / winget 排查修复） | ✅ |
 | `05-delivery/RELEASE-v0.33.0.md` | Phase 7（功能清单文档） | ✅ |
 | `05-delivery/RELEASE-v0.34.0.md` | Phase 7（远端接入） | ✅ |
+| `05-delivery/RELEASE-v0.35.0.md` | Phase 7（配置集中到 .env） | ✅ |
 | `04-peripherals/DEPLOYMENT-GUIDE.md` | Phase 6 | ✅ |
 | `04-peripherals/PRODUCT-MANUAL.md` | Phase 6（产品说明书） | ✅ |
 | `04-peripherals/FUNCTION-SPEC.md` | Phase 6（73 项能力规格，唯一清单） | ✅ |
@@ -279,6 +283,7 @@
 | `changes/CL-044.md` | Phase 7（修正误判：Git-Bash / winget 探测与执行） | ✅ |
 | `changes/CL-045.md` | Phase 7（功能清单 mcp-feature-list + 使用流程章节） | ✅ |
 | `changes/CL-046.md` | Phase 7（远端接入：host/allowRemote/token，fail-closed） | ✅ |
+| `changes/CL-047.md` | Phase 7（配置集中到 .env） | ✅ |
 
 ## 索引自检（每次提交前）
 

@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-047 配置集中到 .env（v0.35.0）
+
+| 项 | 内容 |
+|---|---|
+| 起因 | 用户要求把 WIN_MCP_* 变量放 .env，不要散落在系统 |
+| 实现 | config/env.ts：查找顺序 WIN_MCP_ENV_FILE → cwd/.env → 项目根 → ~/.win-mcp/.env；**系统环境变量优先**；敏感键日志只报长度 |
+| 实测 | A 只靠 .env：监听 18780、token 401/200 正常、未泄露；B 系统变量覆盖：监听 18781、日志写明被覆盖 |
+| 配套 | .env.example（9 变量）+ gitignore 已有 .env + env.test.ts 9 条 + DEPLOYMENT 4.7 + feature-list §3.5 + README |
+| 测试 | 442→451；TEST-CASES 重新生成 |
+| 踩坑 | .env.example 的 Unicode 分隔线被替换成占位符；插入 4.7 后章节倒序 4.7→4.6→4.5，第一次重排脚本 slice 边界错导致重复两块 |
+
 ## CL-046 远端接入 + 修冒烟留僵尸（v0.34.0）
 
 | 项 | 内容 |

@@ -122,6 +122,12 @@ server 启动时会从入口脚本向上找 `skills/` 目录（最多 6 层）�
 
 日志里能看到实际数量：`[win-mcp-system] skills 暴露：2 个 resource / 3 个 prompt`。
 
+### 4.5 桌面桥分道（CL-038）
+
+desktop server 默认启用两条 PowerShell 道（`main` / `uia`），首次用到 UIA 时才起第二个进程
+（多约 80MB）。`/health` 的 `bridge.lanes` 能看到每条道的 `running/pending/restarts`。
+不想付这个代价可从 `desktop/bin.ts` 去掉 `lanes` 配置（功能不变，回到串行）。
+
 ### 4.6 远程接入（CL-046）
 
 默认只绑回环。要从另一台机器连，有三种做法（安全性递减）：
@@ -138,11 +144,13 @@ server 启动时会从入口脚本向上找 `skills/` 目录（最多 6 层）�
 # 1) 生成 token（32 字节随机）
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
-# 2) 启动：HOST 必须是本机某个真实网卡地址（或 0.0.0.0，但不推荐）
-WIN_MCP_HTTP_PORT=18731 \
-WIN_MCP_HTTP_HOST=100.x.y.z \
-WIN_MCP_HTTP_ALLOW_REMOTE=1 \
-WIN_MCP_HTTP_TOKEN=<上面生成的串> \
+# 2) 写进 .env（推荐，见 4.7），而不是散在系统环境变量里
+#    WIN_MCP_HTTP_PORT=18731
+#    WIN_MCP_HTTP_HOST=100.x.y.z
+#    WIN_MCP_HTTP_ALLOW_REMOTE=1
+#    WIN_MCP_HTTP_TOKEN=<上面生成的串>
+
+# 3) 启动（.env 自动加载）
 node packages/servers/dist/system/bin.js
 ```
 
@@ -156,11 +164,47 @@ node packages/servers/dist/system/bin.js
 ```
 
 **`/health` 不校验 token**（给探针用，只返回计数）。要确认服务活着又不暴露凭证：`curl http://100.x.y.z:18731/health`。
-### 4.5 桌面桥分道（CL-038）
 
-desktop server 默认启用两条 PowerShell 道（`main` / `uia`），首次用到 UIA 时才起第二个进程
-（多约 80MB）。`/health` 的 `bridge.lanes` 能看到每条道的 `running/pending/restarts`。
-不想付这个代价可从 `desktop/bin.ts` 去掉 `lanes` 配置（功能不变，回到串行）。
+### 4.7 集中配置（.env）
+
+`WIN_MCP_*` 变量统一放 `.env`，不再散落在系统环境变量里（CL-047）。
+
+**放哪**（找到第一个就用，不叠加）：
+
+| 位置 | 何时用 |
+|---|---|
+| `WIN_MCP_ENV_FILE=<路径>` | 显式指定，调试用 |
+| `<当前目录>/.env` | 手工在项目目录里起进程 |
+| 项目根 `/.env` | 开发态（脚本自动向上找） |
+| `~/.win-mcp/.env` | **推荐**：客户端从任意目录启动 server 也能读到 |
+
+**怎么开始**：
+
+```bash
+cp .env.example .env      # 或 Windows: copy .env.example .env
+# 编辑 .env，至少设 WIN_MCP_HTTP_TOKEN / WIN_MCP_AUDIT_SECRET
+node packages/servers/dist/system/bin.js
+```
+
+启动日志会说明加载情况（**不打印值**）：
+
+```
+[win-mcp-system] env: 已加载 D:\...\.env（WIN_MCP_HTTP_PORT, WIN_MCP_HTTP_TOKEN(已设置, 64 字符)）
+[win-mcp-system] env: 被系统环境变量覆盖（保持系统值）：WIN_MCP_HTTP_PORT
+```
+
+**优先级：系统环境变量 > `.env`**。所以临时覆盖不需要改文件：
+
+```bash
+WIN_MCP_HTTP_PORT=18888 node packages/servers/dist/system/bin.js   # 只这一次生效
+```
+
+**安全**：
+
+- `.env` 已在 `.gitignore`（连同 `.env.local`）；模板用 `.env.example`
+- `.env` 里的 `WIN_MCP_HTTP_TOKEN` / `WIN_MCP_AUDIT_SECRET` 是敏感项，日志只报长度
+- 不要把 `.env` 贴进聊天记录、提交进仓库、或写进命令行（会进 shell 历史）
+- Windows 上可另加 ACL：`icacls .env /inheritance:r /grant:r "%USERNAME%:F"`
 
 ## 5. 排障
 

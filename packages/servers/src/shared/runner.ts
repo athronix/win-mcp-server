@@ -12,6 +12,8 @@ import {
   lastSkillSurface,
   resolveSkillsRoot,
   mergePolicy,
+  loadDotEnv,
+  describeEnvKeys,
   startHttp,
   startStdio,
   type CapabilitySpec,
@@ -58,6 +60,17 @@ function log(scope: string, message: string): void {
  * - stdio（默认）或 WIN_MCP_HTTP_PORT 指定的 HTTP
  */
 export async function runServer(options: ServerRuntimeOptions): Promise<void> {
+  // CL-047：先加载 .env，再读任何 WIN_MCP_* —— 让客户端不必配置系统环境变量。
+  // 已存在的环境变量优先（命令行临时覆盖仍然有效）。
+  const envResult = loadDotEnv();
+  if (envResult.loaded && envResult.path !== undefined) {
+    log(options.name, `env: 已加载 ${envResult.path}（${describeEnvKeys(envResult.keys)}）`);
+    if (envResult.ignored.length > 0) {
+      log(options.name, `env: 被系统环境变量覆盖（保持系统值）：${envResult.ignored.join(', ')}`);
+    }
+  } else {
+    log(options.name, 'env: 未找到 .env，使用系统环境变量');
+  }
   const makeBridge = (): PowerShellBridge =>
     new PowerShellBridge({
       onDiagnostic: (line) => log(options.name, `[bridge] ${line}`),
