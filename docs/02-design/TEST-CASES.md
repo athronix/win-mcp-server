@@ -1,11 +1,11 @@
 # 测试用例清单（TEST-CASES）
 
-> 版本 v0.29.0 · 2026-12-03 · DDD Phase 2.3
+> 版本 v0.34.0 · 2026-12-08 · DDD Phase 2.3
 > 由测试文件自动生成（`it('<编号> <标题>')`），与 `npm test` 的用例一一对应。
 > 编号规则见 `TEST-PLAN-v0.25.0.md` §2；分组理由（为什么这样分）见 §3。
 > 真机冒烟的用例（`RR`/`BF`/`SK`/`API`/`LN`）不在本表 —— 它们需要干净桌面，清单在各自脚本里。
 
-## core · 治理链（112 条）
+## core · 治理链（115 条）
 
 | 编号 | 用例 | 文件 |
 |---|---|---|
@@ -121,6 +121,9 @@
 | `GWY-004` | instructions 超长即拒绝启动 | `gateway.test.ts` |
 | `GWY-005` | 正常构造 McpServer | `gateway.test.ts` |
 | `GWY-006` | 非回环绑定被拒绝 | `gateway.test.ts` |
+| `GWY-007` | allowRemote=true 时允许绑非回环地址 | `gateway.test.ts` |
+| `GWY-008` | 设了 token 时 /mcp 缺少 Authorization 返回 401 | `gateway.test.ts` |
+| `GWY-009` | 带正确 token 可进入 /mcp，带错的仍是 401 | `gateway.test.ts` |
 
 ## core · 桥与计划（42 条）
 
@@ -486,4 +489,4 @@
 
 ---
 
-**合计 439 条单元/集成用例**（真机冒烟另计：desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 / api 9 / skills 9 / lanes 6）。
+**合计 442 条单元/集成用例**（真机冒烟另计：desktop 18 / uia-events 12 / recorder 19 / plan 16 / tune 12 / api 11 / skills 9 / lanes 6 / acceptance 120）。

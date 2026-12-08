@@ -176,7 +176,9 @@ try {
 } finally {
   if (launchedPid > 0) {
     try {
-      process.kill(launchedPid);
+      // Edge/Chrome forks a whole tree; killing only the main pid leaves orphans that
+      // keep the profile locked, and the next run hangs waiting for DevToolsActivePort.
+      execFileSync('taskkill', ['/PID', String(launchedPid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
     } catch {
       // 已退出
     }

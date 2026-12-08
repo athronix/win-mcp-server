@@ -18,7 +18,7 @@
 | **分页 / 结果裁剪** | list 类支持 `maxItems` / `top` / `filter`，返回 `truncated` 标记 | `FUNCTION-SPEC` 参数列 |
 | **Transport** | stdio（默认）+ streamable HTTP（`WIN_MCP_HTTP_PORT`，含 `/health`） | `gateway.ts` `startStdio` / `startHttp` |
 | **DNS rebinding 防护** | HTTP 只接受回环 Host（`localhost/127.0.0.1/::1`） | `LOOPBACK_HOSTS` |
-| **测试** | 439 单元/集成 + 102 headless 冒烟 + 77 真机 GUI | `TEST-REPORT-v0.28.0.md` |
+| **测试** | 442 单元/集成 + 102 headless 冒烟 + 77 真机 GUI | `TEST-REPORT-v0.28.0.md` |
 | **文档** | 六类 + 接口/数据模型/用例清单 | `docs/` |
 | **Evaluation**（Phase 4） | **本版新增** 10 题只读评测 | `evaluations/win-mcp-system.xml` |
 
@@ -83,7 +83,7 @@ Agent 会据此下错误结论。这违反规范的 **Actionable Error Messages*
 ## 五、复查方式
 
 ```bash
-npm run check          # 439 测试 + 7 类 headless 冒烟（含 API-registry）
+npm run check          # 442 测试 + 7 类 headless 冒烟（含 API-registry）
 npm run verify:skills  # skills 与能力一致性
 node scripts/smoke-api.mjs   # 73 项元数据契约（含注解与风险分布断言）
 ```

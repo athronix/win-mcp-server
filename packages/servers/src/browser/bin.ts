@@ -2,7 +2,7 @@
 import { runServer } from '../shared/runner.js';
 import { browserCapabilities } from './capabilities.js';
 
-const VERSION = '0.33.0';
+const VERSION = '0.34.0'
 
 const INSTRUCTIONS = [
   'win-mcp-browser：浏览器操作。两条通道别混用：书签走 Bookmarks 文件（browser.bookmark.*），页面操作走 CDP（browser.cdp.*）。',

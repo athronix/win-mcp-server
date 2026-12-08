@@ -162,6 +162,11 @@ export interface HttpGatewayOptions {
   host?: string;
   path?: string;
   allowRemote?: boolean;
+  /**
+   * 非回环绑定时要求的 Bearer token。设了才校验；
+   * 绑 0.0.0.0 又没设 token 时 runner 会拒绝启动（fail-closed）。
+   */
+  token?: string;
   health?: () => Record<string, unknown>;
 }
 
@@ -197,6 +202,16 @@ export function startHttp(server: McpServer, opts: HttpGatewayOptions): Promise<
         res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'not_found', path: url.pathname }));
         return;
+      }
+      // /health 不校验 token（只暴露计数，供探针用）；/mcp 才是入口
+      if (opts.token !== undefined && opts.token.length > 0) {
+        const header = String(req.headers.authorization ?? '');
+        const expected = `Bearer ${opts.token}`;
+        if (header !== expected) {
+          res.writeHead(401, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'unauthorized', hint: 'Authorization: Bearer <WIN_MCP_HTTP_TOKEN>' }));
+          return;
+        }
       }
       if (req.method !== 'POST') {
         res.writeHead(405, { 'content-type': 'application/json; charset=utf-8' });

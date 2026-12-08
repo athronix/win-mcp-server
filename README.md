@@ -6,7 +6,7 @@ Windows 系统 / 软件 / 浏览器 / 桌面 / 资源 / 命令通道 的 MCP ser
 本版做了**逐项验收**：73 个 tools + 18 个 prompts + 14 个 resources 全部走真实 MCP 协议（120 条断言），并修掉 4 个缺陷：
 客户端最小环境致 `startup.list` 崩溃、策略层未归一化注册表路径、错误码被折叠成 `INTERNAL`、
 Git-Bash / winget 探测与执行（本机明明装了却报不可用）。
-发版说明见 `docs/05-delivery/RELEASE-v0.30.0.md`；当前质量基线见 `docs/03-verification/TEST-REPORT-v0.28.0.md`。
+发版说明见 `docs/05-delivery/RELEASE-v0.34.0.md`；功能清单见 `docs/products/mcp-feature-list.md`。
 
 ## 设计目标
 
@@ -26,7 +26,7 @@ Git-Bash / winget 探测与执行（本机明明装了却报不可用）。
 npm install
 npm run build
 
-npm test                  # 439 条单元/集成测试（含真机 AST）
+npm test                  # 442 条单元/集成测试（含真机 AST）
 npm run verify:index      # 索引自检：版本一致 / 文件覆盖 / 测试条数 / 文档登记（10 项）
 npm run verify:skills     # skills 自检：能力全覆盖 / 引用存在 / 分域完整 / 与 FUNCTION-SPEC 一致
 npm run smoke             # 12 项分级/审批冒烟（真实 MCP 客户端）
@@ -168,10 +168,10 @@ MCP Client (WorkBuddy / Claude Code / Cursor)
 | `docs/01-investigation/PROJECT-OVERVIEW.md` | 背景、任务理解、验收目标 |
 | `docs/02-design/REQUIREMENT-v0.1.0.md` | FR/NFR 需求基线 |
 | `docs/02-design/TECHNICAL-SOLUTION-core.md` | **代码唯一行为来源**（接口签名/数据模型/实现逻辑） |
-| `docs/03-verification/TEST-REPORT-v0.28.0.md` | **当前质量基线**：439 测试 + 102 headless + 77 GUI |
+| `docs/03-verification/TEST-REPORT-v0.28.0.md` | 质量基线快照（439 测试 + 102 headless + 77 GUI，v0.28.0；当前 442 见 TEST-CASES） |
 | `docs/02-design/INTERFACE-DEFINITION.md` | 接口契约（envelope / 族契约 / 状态机 / 句柄 / 错误码） |
 | `docs/02-design/DATA-MODEL.md` | 数据模型（内存实体 / 审计 NDJSON / 并发策略） |
-| `docs/02-design/TEST-CASES.md` | 439 条用例逐条清单 |
+| `docs/02-design/TEST-CASES.md` | 442 条用例逐条清单 |
 | `docs/02-design/MCP-COMPLIANCE.md` | mcp-builder 规范逐条对照（含不采纳理由） |
 | `evaluations/win-mcp-system.xml` | MCP 能力评测 10 题（只读/稳定/可验证） |
 | `docs/04-peripherals/PRODUCT-MANUAL.md` | 产品说明书（定位/用户/原则/工作流/边界/roadmap） |

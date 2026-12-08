@@ -122,6 +122,40 @@ server 启动时会从入口脚本向上找 `skills/` 目录（最多 6 层）�
 
 日志里能看到实际数量：`[win-mcp-system] skills 暴露：2 个 resource / 3 个 prompt`。
 
+### 4.6 远程接入（CL-046）
+
+默认只绑回环。要从另一台机器连，有三种做法（安全性递减）：
+
+| 方案 | 命令/配置 | 说明 |
+|---|---|---|
+| SSH 隧道（推荐） | `ssh -L 18731:localhost:18731 user@host` | 服务端保持默认，隧道负责加密与认证 |
+| Tailscale + token | 见下 | 私有网络内直连，必须带 token |
+| 反代 + HTTPS | Caddy/Nginx 反代到 localhost | TLS 与鉴权在反代层 |
+
+**Tailscale / 内网直连的完整配置**：
+
+```bash
+# 1) 生成 token（32 字节随机）
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+# 2) 启动：HOST 必须是本机某个真实网卡地址（或 0.0.0.0，但不推荐）
+WIN_MCP_HTTP_PORT=18731 \
+WIN_MCP_HTTP_HOST=100.x.y.z \
+WIN_MCP_HTTP_ALLOW_REMOTE=1 \
+WIN_MCP_HTTP_TOKEN=<上面生成的串> \
+node packages/servers/dist/system/bin.js
+```
+
+**fail-closed 规则**：绑非回环时，`ALLOW_REMOTE=1` 与 `TOKEN` 缺任何一个都会**拒绝启动**并报 `REMOTE_BIND_REQUIRES_TOKEN`。
+理由：这个端口能把整台机器交出去（服务控制、进程结束、注册表写入、键鼠注入），"反正内网"不是安全边界。
+
+**客户端的连接串**：
+
+```json
+{ "url": "http://100.x.y.z:18731/mcp", "headers": { "Authorization": "Bearer <token>" } }
+```
+
+**`/health` 不校验 token**（给探针用，只返回计数）。要确认服务活着又不暴露凭证：`curl http://100.x.y.z:18731/health`。
 ### 4.5 桌面桥分道（CL-038）
 
 desktop server 默认启用两条 PowerShell 道（`main` / `uia`），首次用到 UIA 时才起第二个进程

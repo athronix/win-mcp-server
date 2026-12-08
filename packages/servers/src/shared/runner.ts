@@ -164,8 +164,39 @@ export async function runServer(options: ServerRuntimeOptions): Promise<void> {
 
   const httpPort = process.env.WIN_MCP_HTTP_PORT;
   if (httpPort !== undefined && httpPort.length > 0) {
-    const httpServer = await startHttp(server, { port: Number(httpPort), health });
-    log(options.name, `HTTP ready: http://localhost:${httpPort}/mcp (health: /health)`);
+    const httpHost = process.env.WIN_MCP_HTTP_HOST ?? 'localhost';
+    const allowRemote = process.env.WIN_MCP_HTTP_ALLOW_REMOTE === '1';
+    const httpToken = process.env.WIN_MCP_HTTP_TOKEN;
+    const loopbackHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+    const isLoopback = loopbackHosts.has(httpHost);
+
+    // 远端暴露 = 把整台机器的控制权交给能连上这个端口的人。
+    // 没 token 就不许绑非回环：fail-closed，别指望"反正内网"（CL-046）。
+    if (!isLoopback && (!allowRemote || httpToken === undefined || httpToken.length === 0)) {
+      throw new Error(
+        `REMOTE_BIND_REQUIRES_TOKEN: 绑定 ${httpHost} 需要同时设置 ` +
+          'WIN_MCP_HTTP_ALLOW_REMOTE=1 与 WIN_MCP_HTTP_TOKEN=<随机串>；' +
+          '若只想本机/隧道访问，保持 WIN_MCP_HTTP_HOST 默认（localhost）即可',
+      );
+    }
+
+    const httpServer = await startHttp(server, {
+      port: Number(httpPort),
+      health,
+      host: httpHost,
+      allowRemote,
+      ...(httpToken !== undefined && httpToken.length > 0 ? { token: httpToken } : {}),
+    });
+
+    if (isLoopback) {
+      log(options.name, `HTTP ready: http://localhost:${httpPort}/mcp (health: /health)`);
+    } else {
+      log(options.name, `HTTP ready: http://${httpHost}:${httpPort}/mcp —— 已绑非回环地址，已启用 Bearer token 校验`);
+      log(
+        options.name,
+        'WARNING: 该端口无 TLS。远程使用请优先 SSH 隧道 / Tailscale，不要把明文端口暴露到公网',
+      );
+    }
     process.on('SIGTERM', () => httpServer.close());
     return;
   }

@@ -2,6 +2,17 @@
 
 > 每个 CL 测试通过后从 `changing-log.md` 迁移至此，按时间倒序。
 
+## CL-046 远端接入 + 修冒烟留僵尸（v0.34.0）
+
+| 项 | 内容 |
+|---|---|
+| 起因 | 用户问"这个本机 mcp 可以远端配置吗" → 查代码发现 runner 硬编码只传 port/health，永远绑 localhost（实测 [::1]，LAN 访问 ECONNREFUSED） |
+| 改动 | runner 透传 HOST/ALLOW_REMOTE/TOKEN；gateway 加 token 校验（/mcp 校验，/health 不校验）；绑非回环缺 token 拒绝启动（fail-closed） |
+| 实测 | A 无 token→退出码1；B 有 token→监听 192.168.1.252，无/错 401、正确 200；C 默认→仍 ::1 |
+| 顺带修 | CDP 冒烟 DevToolsActivePort 失败：launch 用 detached + 固定 profile，残留占目录。改独立 profile（保留 3 个）+ exit 钩子 + taskkill /T /F；连跑三次 14/14 |
+| 测试 | gateway +3（GWY-007/008/009），439→442；TEST-CASES 重新生成 |
+| 文档 | feature-list §3.4 改写 + §3.5 远程三方案；DEPLOYMENT-GUIDE 4.6 |
+
 ## CL-045 功能清单文档 + check 加 build（v0.33.0）
 
 | 项 | 内容 |

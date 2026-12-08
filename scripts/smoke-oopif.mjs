@@ -9,6 +9,7 @@
  */
 import { createServer } from 'node:http';
 import { writeSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { CdpClient, launchBrowser, targetIdOf } from '../packages/servers/dist/browser/cdp.js';
 import { PageController } from '../packages/servers/dist/browser/page.js';
 
@@ -174,7 +175,7 @@ log(`\nOOPIF 冒烟结果：${pass}/${pass + fail} 通过`);
 client.close();
 server.close();
 try {
-  process.kill(launched.pid, 'SIGKILL');
+  execFileSync('taskkill', ['/PID', String(launched.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
 } catch {
   /* 已退出 */
 }

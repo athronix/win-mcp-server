@@ -304,10 +304,32 @@ GET  /nope → 404 not_found
 
 ### 3.4 安全边界（重要）
 
-- **默认只绑 `localhost`**。绑非回环地址会直接抛 `NON_LOOPBACK_BIND`，除非显式 `allowRemote: true`
-- **没有内置鉴权**。`allowRemote: true` 只关掉地址校验，不提供认证 —— 远程访问必须自己套 SSH 隧道或反代鉴权
-- **无状态会话**：不维护 `mcp-session-id`，所以**审批凭证不能跨请求复用**（`approvalId` 本来就绑 120s TTL + 参数哈希，这点一致）
-- 远程调试的推荐姿势：`ssh -L 18731:localhost:18731 <host>`，然后本地连 `http://localhost:18731/mcp`
+- **默认只绑 `localhost`**（实测监听 `[::1]:port`，从局域网 IP 访问 `ECONNREFUSED`）
+- **绑非回环必须同时给 token**：`WIN_MCP_HTTP_ALLOW_REMOTE=1` + `WIN_MCP_HTTP_TOKEN=<随机串>`，缺一个就**拒绝启动**（`REMOTE_BIND_REQUIRES_TOKEN`，fail-closed）
+- **`/health` 不校验 token**（只返回计数，供探针）；`/mcp` 校验 `Authorization: Bearer <token>`，不匹配返回 401
+- **无状态会话**：不维护 `mcp-session-id`，所以**审批凭证不能跨请求复用**（`approvalId` 本来就绑 120s TTL + 参数哈希）
+- **没有 TLS**：远程使用优先 SSH 隧道 / Tailscale，不要把明文端口暴露到公网
+
+### 3.5 远程接入（三种方案）
+
+| 方案 | 配置 | 安全性 | 适用 |
+|---|---|---|---|
+| **SSH 隧道**（推荐） | 本机保持 `localhost`；`ssh -L 18731:localhost:18731 <host>` | 高：隧道自带加密与认证，MCP 端口不外露 | 跨机器调试、临时远程 |
+| **Tailscale / WireGuard + token** | `WIN_MCP_HTTP_HOST=<tailscale-ip>`、`ALLOW_REMOTE=1`、`TOKEN=<随机串>` | 中高：私有网络 + token | 固定设备长期接入 |
+| **反向代理 + 鉴权** | 反代（Caddy/Nginx）加 HTTPS 与鉴权，后端 `localhost` | 高：TLS 与认证都在反代 | 需要域名与多用户 |
+
+**直接绑 `0.0.0.0` 是最差选择** —— 即使有 token，明文 HTTP 也会在链路上泄露凭证。
+
+实测（`WIN_MCP_HTTP_HOST=192.168.1.252`）：
+
+```
+场景 A  非回环 + 无 token     → 退出码 1，REMOTE_BIND_REQUIRES_TOKEN，无监听
+场景 B  非回环 + token        → 监听 192.168.1.252:18771
+        无 token / 错 token   → 401 unauthorized
+        正确 token            → 200
+        GET /health           → 200（不校验）
+场景 C  不设 HOST（默认）      → 仍监听 [::1]
+```
 
 ---
 
@@ -1082,7 +1104,7 @@ GET  /nope → 404 not_found
 ```bash
 npm run surface      # 真实协议列出 6 个 server 的 tools / prompts / resources
 npm run acceptance   # 逐项验收（120 条断言，需真实桌面）
-npm test             # 439 条单元/集成
+npm test             # 442 条单元/集成
 npm run check        # 全部门禁
 ```
 

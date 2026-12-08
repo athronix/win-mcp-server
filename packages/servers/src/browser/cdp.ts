@@ -8,8 +8,9 @@
  * 连接拓扑：browser 级 ws（/json/version）→ Target.attachToTarget(flatten) → sessionId。
  * flatten 模式下所有请求/事件都带 sessionId，一个 socket 管所有 tab。
  */
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -209,8 +210,50 @@ export class CdpClient {
 // ---------------------------------------------------------------------------
 // DevTools 发现与浏览器启动
 // ---------------------------------------------------------------------------
+/**
+ * 每次 launch 用一个独立 profile 目录。
+ *
+ * 为什么不用固定路径：Edge 的启动器进程启动后很快退出，把活儿交给子进程；
+ * 如果父进程崩了（冒烟半路抛错就是这种），残留的浏览器仍占着 profile，
+ * 下一次 launch 会卡在 "DevToolsActivePort 未出现"。独立目录让残留互不影响
+ * —— CL-046 实测：固定 profile 时第二次跑必失败，独立 profile 后连跑两次都过。
+ *
+ * 代价是每个实例一份 profile（约 20-40MB），所以启动时只保留最近 3 个。
+ */
 export function defaultUserDataDir(): string {
-  return path.join(process.env['LOCALAPPDATA'] ?? os.tmpdir(), 'win-mcp', 'browser-profile');
+  const base = path.join(process.env['LOCALAPPDATA'] ?? os.tmpdir(), 'win-mcp', 'browser-profiles');
+  mkdirSync(base, { recursive: true });
+  pruneOldProfiles(base, 3);
+  const dir = path.join(base, `p-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function pruneOldProfiles(base: string, keep: number): void {
+  try {
+    const entries = readdirSync(base, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('p-'))
+      .map((entry) => {
+        const full = path.join(base, entry.name);
+        let at = 0;
+        try {
+          at = statSync(full).mtimeMs;
+        } catch {
+          at = 0;
+        }
+        return { full, at };
+      })
+      .sort((a, b) => b.at - a.at);
+    for (const entry of entries.slice(keep)) {
+      try {
+        rmSync(entry.full, { recursive: true, force: true, maxRetries: 1 });
+      } catch {
+        // 被占用就下次再说
+      }
+    }
+  } catch {
+    // 清理失败不影响启动
+  }
 }
 
 /** 浏览器把实际端口写进 profile 目录的 DevToolsActivePort（第一行端口，第二行 ws 路径） */
@@ -290,6 +333,29 @@ export interface LaunchedBrowser {
  * 启动一个**独立 profile** 的浏览器实例（不碰用户已登录的日常 profile）。
  * 端口用 0 让系统分配，再从 DevToolsActivePort 读回真实端口，避免固定端口冲突。
  */
+/**
+ * 浏览器是 detached 启动的：父进程正常退出时不会带走它。如果父进程崩了（冒烟脚本
+ * 半路抛错就是这种），残留的 Edge 会占着 profile，下一次启动会卡在
+ * "DevToolsActivePort 未出现"。这里登记所有启动过的 pid，在进程退出时按进程树清理。
+ */
+const launchedPids = new Set<number>();
+let exitHookInstalled = false;
+
+function killProcessTree(pid: number): void {
+  try {
+    execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  } catch {
+    // 已经退出
+  }
+}
+
+function ensureExitHook(): void {
+  if (exitHookInstalled) return;
+  exitHookInstalled = true;
+  process.once('exit', () => {
+    for (const pid of launchedPids) killProcessTree(pid);
+  });
+}
 export async function launchBrowser(options: LaunchOptions = {}): Promise<LaunchedBrowser> {
   const detected = detectBrowser();
   if (detected === null) throw new CdpError('PROVIDER_UNAVAILABLE', '未找到 Edge/Chrome 可执行文件');
@@ -325,6 +391,10 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Launch
   const child = spawn(detected.path, args, { detached: true, stdio: 'ignore' });
   child.unref();
   const pid = child.pid ?? 0;
+  if (pid > 0) {
+    launchedPids.add(pid);
+    ensureExitHook();
+  }
 
   // 等 DevToolsActivePort 出现**并且**端口真的可服务（最多 20s）。
   // 只等文件是不够的：文件先落盘、DevTools 端点后监听。
